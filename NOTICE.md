@@ -1,0 +1,7 @@
+# Licenses and attribution
+
+The platform source uses AGPL-3.0-only. The portable documentation, assembly tool and repository templates in `packaging/portable/`, together with `docs/portable-games.md`, are MIT-licensed with the SDK. The original SDK, portable multiplayer host, desktop shell and example game use MIT. The standalone packaging CLI at `scripts/package_game.py` and shared `backend/projects/portable_files.py` and `backend/projects/desktop_bundle.py` also use the runtime MIT license. The workshop source and its verification suite use the platform license. Redistributed games and uploaded assets retain their creators’ licenses. Giving a game an arcade listing does not license its editable source for reuse.
+
+Portable archives carry the SDK and runtime MIT license and upstream notices for the bundled Colyseus browser client and dependencies. The exported package lock identifies exact server dependencies. Electron and Chromium notices ship with the Windows distribution. The web interface uses Geist, Geist Mono and Pixelify Sans, distributed through Fontsource under the SIL Open Font License. The production build includes the font licenses under /licenses/fonts/.
+
+The workshop and portable distribution are prepared in the separate private MonheganAI repository. Before making source public, review the rights to the MonheganAI name and artwork, confirm the license choices as rights holder, and publish the final operator contact and privacy terms.

@@ -1,0 +1,59 @@
+/*
+  Design tokens. A dark interface: near-black ground, soft grey surfaces
+  separated by hairlines, white text, and one colour (the puffin's beak) kept
+  for the things that matter on a screen. The pixel face is only the wordmark.
+*/
+:root {
+  color-scheme: dark;
+
+  --bg: #09090b;
+  --surface: #111113;
+  --raised: #18181b;
+  --hover: #1f1f23;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.15);
+
+  --text: #ededf0;
+  --text-soft: #a1a1aa;
+  --text-faint: #6f6f78;
+
+  --accent: #ff8a1f;
+  --accent-soft: rgb(255 138 31 / 0.14);
+  --good: #3ecf8e;
+  --good-soft: rgb(62 207 142 / 0.13);
+  --danger: #ff6b5e;
+  --danger-soft: rgb(255 107 94 / 0.13);
+
+  --font-pixel: 'Pixelify Sans Variable', 'Courier New', monospace;
+  --font-text: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: clamp(1.75rem, 1.5rem + 1vw, 2.125rem);
+  --text-display: clamp(2.5rem, 1.5rem + 4.4vw, 4.5rem);
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+  --space-9: 7rem;
+
+  --radius-sm: 6px;
+  --radius: 9px;
+  --radius-lg: 14px;
+  --shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+
+  --gutter: clamp(1rem, 4.5vw, 2.5rem);
+  --page-width: 66rem;
+  --measure: 38rem;
+  --header-height: 3.75rem;
+}

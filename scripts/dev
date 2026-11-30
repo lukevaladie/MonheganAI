@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Runs everything for local development, restarting each part when its code changes:
+#   platform  http://localhost:8000   Django: the API, the MCP server, Git, the last front-end build
+#   games     http://*.games.localhost:8001
+#   frontend  http://localhost:5173   Vite, with hot reload; use this address while changing the front end
+# Stop with Ctrl-C.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [ ! -f .env ]; then
+  echo "No .env yet. Run 'make setup' first." >&2
+  exit 1
+fi
+if [ -d .venv ]; then
+  source .venv/bin/activate
+fi
+
+pids=()
+run() {
+  local name=$1; shift
+  ( "$@" 2>&1 | sed -u "s/^/[$name] /" ) &
+  pids+=($!)
+}
+trap 'kill 0' EXIT INT TERM
+
+( cd backend && python manage.py migrate --no-input | tail -1 )
+run platform bash -c 'cd backend && exec python manage.py runserver 8000'
+run games    bash -c 'cd backend && DJANGO_SETTINGS_MODULE=config.settings_games exec python manage.py runserver 8001'
+run frontend bash -c 'cd frontend && exec npm run dev -- --clearScreen false'
+wait

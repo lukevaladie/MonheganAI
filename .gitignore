@@ -1,8 +1,26 @@
-node_modules/
-runtime/example-host/
-runtime/.example-*/
-desktop/.cache/
-data/
+# Secrets and local configuration
 .env
+
+# Python
+.venv/
 __pycache__/
 *.pyc
+backend/staticfiles/
+
+# Node
+node_modules/
+frontend/dist/
+desktop/.cache/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+
+# Assets uploaded in local development
+backend/asset-store/
+backend/.clamav/
+inspection/.browser-kit/
+runtime/example-host/
+runtime/.example-*/
+data/

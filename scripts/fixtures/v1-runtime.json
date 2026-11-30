@@ -1,0 +1,15 @@
+{
+  "sdk": "8120266f1e507a5258437834371cb370aa8ed6eb59674c294aeb468fde213910",
+  "protocol": 1,
+  "runtime": {
+    "standalone.mjs": "373b74782281a1f5843f2787905067ae8049a39efdd7c1172b53f37ecd6ace5c",
+    "managed.mjs": "05ebde36b071674096ca913b6b4b7262b4dd62d7b8b6d3937b98e54f671682bc",
+    "matches.mjs": "ebeaf92fddf62820ccc2ef3d4d92ff1c525dbf132105df5a9a03d6db50cfd107",
+    "rules.mjs": "84a5c0d0bb2bce7efe37b70bb4ead2fefa93ddcabbaa7cb804a2cabb78c22a87",
+    "package-lock.json": "8034455b3daf8968984578a25ee44f9df0975d2b5e8f54ac92947d36bff1466f"
+  },
+  "fixture": {
+    "examples/air-hockey/index.html": "b193bcfb8919888351e5c47f0e73002b8c5db1161d74bd7dc1087d17e8404200",
+    "examples/air-hockey/server/rules.json": "e66a68431e1aac766066889aa4c329882707815cd30b963be632ba4a88ceaf19"
+  }
+}

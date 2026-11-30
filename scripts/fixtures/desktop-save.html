@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lantern Keeper</title>
+</head>
+<body>
+  <h1>Lantern Keeper</h1>
+  <p>Edition 1</p>
+  <p>Lanterns lit: <output id="count">Loading…</output></p>
+  <button id="light" disabled>Light a lantern</button>
+  <script type="module">
+    import { playerStore } from '/_platform/sdk.js';
+    const count = document.getElementById('count');
+    const light = document.getElementById('light');
+    let lit = Number(await playerStore.get('lanterns')) || 0;
+    count.textContent = lit;
+    light.disabled = false;
+    light.onclick = async () => {
+      light.disabled = true;
+      await playerStore.set('lanterns', ++lit);
+      count.textContent = lit;
+      light.disabled = false;
+    };
+  </script>
+</body>
+</html>

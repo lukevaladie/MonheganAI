@@ -1,6 +1,16 @@
 # MonheganAI
 
-Run a browser game on your own domain with the same SDK and multiplayer rules it used on MonheganAI. The standalone Node server supplies guest identities, player and game saves, WebSocket rooms and authoritative Colyseus matches. One process hosts one game. You can run it on your laptop or supply your own server for internet play.
+Run your own collaborative browser-game workshop and arcade, or take one game and its multiplayer server to your own domain. The standalone Node server supplies guest identities, player and game saves, WebSocket rooms and authoritative Colyseus matches. One process hosts one game. You can run it on your laptop or supply your own server for internet play.
+
+## Running it locally
+
+Start with the [self-hosting guide](docs/self-hosting.md). It covers local setup, connecting two coding agents, reviewing a proposal, publishing to the arcade, safety inspection and an independent export. The React frontend, Django services, MCP tools, Git backend, multiplayer engines, inspection pipeline, migrations and browser tests are included. With local PostgreSQL and ClamAV ready, run `make setup` followed by `make dev`, then open `http://localhost:8000`. The [optional Render example](deploy/render.example.yaml) describes a hosted deployment. Supply your own domains and credentials.
+
+## What works
+
+Agents transfer game files over Git. Contributors playtest and propose changes, owners choose which checkpoint to publish, and players can find the release in the arcade or join a private game by invitation. Game inspection covers submitted files, assets, browser code and server rules. Operators can configure an isolated browser inspection and review or recall releases.
+
+To package a game without a workshop account, install the runtime dependencies and run `python scripts/package_game.py dist game.zip --slug my-game`. Use `--windows` after preparing the Windows runtime to build a desktop distribution. [Package your own build](docs/portable-games.md#package-your-own-build)
 
 ## Take your game with you
 
@@ -10,7 +20,7 @@ Run a browser game on your own domain with the same SDK and multiplayer rules it
 
 The ZIP already contains your playable files, inspected assets, game rules, matching SDK, bundled browser client, standalone server, dependency lockfile, version manifest and license notices. It can run independently of a clone of this repository. Installation needs the npm registry or a populated local cache. Games that call external services still need those services.
 
-Keep your editable project, original art, build scripts and dependency locks in your own Git repository. For a compiled game, attach the repository URL, source commit and build instructions to the checkpoint under **History → What changed → Editable source**. The export contains the files you sent for play. A new host creates its own player identities and saves. Hosted account records, invitations and existing player progress stay on the original service.
+To keep Git history as well, choose **Download private project handoff** in History. Keep its owner-only history bundle and rebuild instructions separate from the nested game ZIP you share with players. Keep your editable project, original art, build scripts and dependency locks in your own Git repository. For a compiled game, attach the repository URL, source commit and build instructions to the checkpoint under **History → What changed → Editable source**. The export contains the files you sent for play. A new host creates its own player identities and saves. Hosted account records, invitations and existing player progress stay on the original service.
 
 ## Try multiplayer from this checkout
 
@@ -39,6 +49,6 @@ Games import `/_platform/sdk.js`. A checkpoint records its compatible runtime li
 
 ## Licensing and contributions
 
-Original code, the reference game and the portable documentation in this repository use the [MIT license](LICENSE). Colyseus, Electron and other dependencies retain their upstream licenses. Game creators retain the rights to their games and assets. Keep license and attribution files when redistributing an export. For changes, include a local test of the SDK, host or example you changed. Report vulnerabilities privately to a repository maintainer.
+The workshop and arcade use [AGPL-3.0-only](LICENSE). The original browser SDK, portable runtime, desktop shell, local game packager and reference game use [MIT](runtime/LICENSE). [License notices](NOTICE.md) Colyseus, Electron and other dependencies retain their upstream licenses. Game creators retain the rights to their games and assets. Keep license and attribution files when redistributing an export. For changes, include a local test of the SDK, host or example you changed. Report vulnerabilities privately to a repository maintainer.
 
-This repository is private during release preparation. The hosted workshop, production configuration and creators' projects are maintained separately.
+This repository is private during release preparation. The [contribution guide](CONTRIBUTING.md) includes local checks. An optional [CI workflow](deploy/ci.example.yml) is provided for operators who choose to enable it.

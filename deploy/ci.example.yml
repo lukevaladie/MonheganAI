@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      clamav:
+        image: clamav/clamav:1.4
+        ports: ["127.0.0.1:3310:3310"]
+        options: >-
+          --health-cmd "clamdscan --ping 1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 40
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: vibearcade
+          POSTGRES_PASSWORD: vibearcade
+          POSTGRES_DB: vibearcade
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U vibearcade"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DEBUG: "1"
+      DATABASE_URL: postgres://vibearcade:vibearcade@localhost:5432/vibearcade
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r backend/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+      - run: npm ci --ignore-scripts
+        working-directory: runtime
+      - run: node --test
+        working-directory: runtime
+      - name: Migrations are up to date
+        run: python manage.py makemigrations --check --dry-run --no-input
+        working-directory: backend
+      - name: Checks pass for both services
+        run: |
+          python manage.py check
+          DJANGO_SETTINGS_MODULE=config.settings_games python manage.py check
+        working-directory: backend
+      - name: Tests
+        run: python manage.py test --no-input
+        working-directory: backend
+
+      - name: Isolated browser inspection
+        run: |
+          docker build -t monhegan-inspector:1 inspection
+          BROWSER_CHECK_MODE=docker python backend/manage.py test serving.test_safety.SafetyGateTests.test_game_policy_preserves_relay_and_declared_services serving.test_safety.OfflineBrowserTests --noinput
+      - name: Install browser journey dependencies
+        run: |
+          pip install playwright==1.65.2
+          python -m playwright install --with-deps chromium
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+      - name: Fresh install, collaboration, restore and portable multiplayer
+        env:
+          QA_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          QA_POSTGRES_URL: postgres://vibearcade:vibearcade@localhost:5432/postgres
+        run: python scripts/verify_release.py
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run lint
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend

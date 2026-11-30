@@ -28,6 +28,24 @@ Leave the shared service address empty for an offline game. To offer multiplayer
 
 Owners may distribute their Windows folder directly. Downloading a private game gives the recipient an offline copy. Keep its ZIP within the intended audience. The archive includes the runtime licenses and [player instructions](../desktop/DESKTOP.md).
 
+## Package your own build
+
+Install Python 3.11 or later, Node.js 22.23.4 or later and the locked runtime dependencies with `npm ci --prefix runtime --ignore-scripts`. Point the packager at a dedicated browser build folder containing `index.html`, local assets and optional `server/rules.json`. Keep the output outside the build folder.
+
+```sh
+python scripts/package_game.py dist game.zip --slug my-game --name "My Game"
+```
+
+Extract the ZIP and follow HOSTING.md. Keep the slug stable across releases. The packager validates the server rules, includes the SDK, locked runtime dependencies list and upstream client notices, and generates a revision from the build contents and metadata. Use `--private` for a standalone host with an access key. Declare external services with a separate `--allow-origin` per HTTPS/WSS origin. Locally packaged games have not gone through workshop safety inspection.
+
+For a Windows app, run `python desktop/prepare.py`, then use the same command with a new output ZIP and `--windows`. Add `--online-origin https://game.example.org` to connect to the matching standalone build. Offline saves persist across locally packaged releases with the same slug and Windows profile. Existing hosted Windows exports use a separate profile identifier.
+
+## Take your project history and editable source
+
+An owner can choose **History → Download private project handoff** or ask their agent to call `export_project_handoff`. The owner archive contains the selected playable release and its inspected assets in `game.zip`, the project’s reachable committed history in `history.bundle`, and the recorded editable-source repository, commit and rebuild instructions in `project.json`. The source link is optional. Keep the owner archive private. Distribute the nested game separately.
+
+Run `git clone history.bundle restored-game` to work on the hosted Git files, or use `git clone --mirror history.bundle restored-game.git` to keep all refs. The archive's README identifies the exact checkpoint tag. For an external authoring repository, clone it with your own credentials and check out the commit in `project.json`. To keep an offline copy, mirror that repository and run `git -C authoring.git bundle create ../authoring.bundle --all`. Verify the recorded commit is reachable and keep the bundle beside the handoff. Back up Git LFS objects and submodule repositories individually when the authoring project uses them. Existing hosted player identities and saves stay with the original installation.
+
 ## Verify an export
 
 Open the exported game from its own host in two separate browser profiles. For multiplayer, give both players the same revision and room. Move both players and compare the score. Save progress, restart the host with the same data directory and reopen the game in the original profile. Check the browser network panel for any game-specific services you still need to provide.
