@@ -5,7 +5,7 @@ import { PlayerNotes } from '../components/PlayerNotes.tsx'
 import { Puff } from '../components/Sprite.tsx'
 import { Empty } from '../components/Empty.tsx'
 import { Loading } from '../components/Loading.tsx'
-import { api, type ArcadeGame } from '../lib/api.ts'
+import { api, playersLabel, type ArcadeGame } from '../lib/api.ts'
 import { useSession } from '../lib/session.tsx'
 import { useAction } from '../lib/useAction.ts'
 import { useTitle } from '../lib/useTitle.ts'
@@ -19,7 +19,7 @@ function Cover({ game }: { game: ArcadeGame }) {
 
 function GameMeta({ game }: { game: ArcadeGame }) {
   return <div className="arcade__meta">
-    {game.player_mode && <span className="arcade__mode">{game.player_mode === 'multiplayer' ? 'Multiplayer' : 'Solo'}</span>}
+    {game.player_mode && <span className="arcade__mode">{playersLabel(game.player_mode, game.max_players)}</span>}
     <span>{game.plays.toLocaleString()} {game.plays === 1 ? 'play' : 'plays'}</span>
   </div>
 }

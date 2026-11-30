@@ -18,7 +18,7 @@ One release can offer both local practice and online play. The air-hockey exampl
 
 The source distribution includes a self-hostable workshop. Two creators must be able to review and publish a game using their agents on that installation, restore the released Git revision from an owner handoff, and play the same game together on an independent host. [Self-hosting and acceptance test](self-hosting.md)
 
-The agent is the primary creation and publishing interface. The Getting started guide is linked from the main navigation and uses a playable Pong walkthrough. Players open games with one Play action. Multiplayer games provide invitations or a lobby inside the game. A creator with a self-contained HTML file can drop it or use the file picker, choose access, and share the resulting checkpoint. A shared checkpoint, a published release and a public arcade listing are separate decisions.
+The agent is the primary creation and publishing interface. The Getting started guide is linked from the main navigation and uses a playable paddle-game walkthrough. Players open games with one Play action. Multiplayer games provide invitations or a lobby inside the game. A creator with a self-contained HTML file can drop it or use the file picker, choose access, and share the resulting checkpoint. A shared checkpoint, a published release and a public arcade listing are separate decisions.
 
 Public and unlisted games offer responsive embeds that follow a release or pin a revision. Feedback is an owner-controlled, per-game setting and defaults off. Only the info page accepts notes. Each note carries its revision and is read as player-supplied text. Moderators receive platform reports separately.
 

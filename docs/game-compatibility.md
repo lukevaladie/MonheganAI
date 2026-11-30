@@ -16,6 +16,8 @@ Build tools run before upload. Bundle executable browser dependencies with the g
 
 ## What the hosted browser sandbox refuses
 
+An agent can read this list from the connector with `get_game_requirements`. The getting-started guide has creators ask for it before the first build prompt.
+
 Every hosted game page is served with a restrictive policy, whether it is opened directly or embedded. Check a game against this list before sending it.
 
 - `alert`, `confirm` and `prompt` do nothing. Draw dialogs in the page.

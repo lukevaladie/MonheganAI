@@ -20,8 +20,9 @@ def validate_slug(slug):
 
 
 class PlayerMode(models.TextChoices):
-    SOLO = "solo", "Solo"
+    SOLO = "solo", "Singleplayer"
     MULTIPLAYER = "multiplayer", "Multiplayer"
+    BOTH = "both", "Singleplayer + Multiplayer"
 
 
 class Project(models.Model):
@@ -39,6 +40,9 @@ class Project(models.Model):
     # Whether the published game appears in the arcade.
     listed = models.BooleanField(default=False)
     player_mode = models.CharField(max_length=12, choices=PlayerMode.choices, blank=True)
+    # The most people who can play together, when the publisher wants the page to show a count
+    # ("1–4 players") instead of the mode's name. Empty shows the name.
+    max_players = models.PositiveSmallIntegerField(null=True, blank=True)
     about = models.TextField(max_length=4000, blank=True)
     how_to_play = models.CharField(max_length=280, blank=True)
     cover_path = models.CharField(max_length=300, blank=True)

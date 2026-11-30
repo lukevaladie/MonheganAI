@@ -248,7 +248,10 @@ async def journey(browser, root):
         await expect(b.get_by_text("Play on ice.", exact=True)).to_be_visible()
         await call(owner, "update_game_page", project=slug, description="A new description.", cover_path="cover.png")
         await b.reload()
-        await b.wait_for_function("document.querySelector('.game-info__cover img')?.naturalWidth > 0")
+        # The platform's page policy forbids evaluating strings, which rules out wait_for_function here.
+        cover = b.locator(".game-info__cover img")
+        await cover.wait_for()
+        assert await cover.evaluate("img => img.decode().then(() => img.naturalWidth > 0)")
         reread = json.loads(await call(owner, "get_game_page", project=slug))
         assert reread["about"] == "Play on ice." and reread["published_revision"] == revision
         await owner_page.goto(f"{PLATFORM}/games/{slug}")

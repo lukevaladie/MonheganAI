@@ -90,7 +90,7 @@ function Published({ page }: { page: GamePage }) {
         <a className="link-button" href={page.play(game.published_url, true)} target="_blank" rel="noreferrer">
           Play
         </a>
-        {game.player_mode === 'multiplayer' && <button
+        {(game.player_mode === 'multiplayer' || game.player_mode === 'both') && <button
           className="link-button"
           title="Everyone who opens the link joins the same multiplayer room"
           onClick={async () => {

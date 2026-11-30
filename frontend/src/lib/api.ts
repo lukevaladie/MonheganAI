@@ -33,10 +33,20 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
 
 export type Role = 'owner' | 'editor' | 'contributor' | 'player'
 
-export type PlayerMode = '' | 'solo' | 'multiplayer'
+export type PlayerMode = '' | 'solo' | 'multiplayer' | 'both'
+
+/** What a game page shows for its players: the mode's name, or a count when the publisher gave one. */
+export function playersLabel(mode: PlayerMode | string, most?: number | string | null): string {
+  const count = Number(most) || 0
+  if (mode === 'solo') return 'Singleplayer'
+  if (mode === 'multiplayer') return count >= 2 ? `2–${count} players` : 'Multiplayer'
+  if (mode === 'both') return count >= 2 ? `1–${count} players` : 'Singleplayer + Multiplayer'
+  return ''
+}
 
 export interface GameSummary {
   player_mode: PlayerMode
+  max_players: number | null
   how_to_play: string
   cover_path: string
   slug: string
@@ -140,6 +150,7 @@ export interface Game extends GameSummary {
 
 export interface ArcadeGame {
   player_mode: PlayerMode
+  max_players: number | null
   how_to_play: string
   cover_url: string | null
   plays: number

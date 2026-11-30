@@ -94,3 +94,23 @@ class PublicArcadeTests(TestCase):
         self.assertEqual(updated.status_code, 200)
         self.assertIsNone(self.catalog()[0]["cover_url"])
         self.assertEqual(self.catalog()[0]["player_mode"], "solo")
+
+    def test_the_publisher_chooses_a_mode_name_or_a_player_count(self):
+        self.client.force_login(self.owner)
+        def patch(**fields):
+            return self.client.patch("/api/projects/pond", fields, content_type="application/json")
+        self.assertEqual(patch(player_mode="both").status_code, 200)
+        self.assertEqual((self.catalog()[0]["player_mode"], self.catalog()[0]["max_players"]), ("both", None))
+        self.assertEqual(patch(max_players=4).status_code, 200)
+        self.assertEqual(self.catalog()[0]["max_players"], 4)
+        self.assertEqual(patch(max_players="8").status_code, 200)           # the editor sends text
+        self.assertEqual(self.catalog()[0]["max_players"], 8)
+        for bad in (1, 100, -3, "many", True):
+            self.assertEqual(patch(max_players=bad).status_code, 400, bad)
+        self.assertEqual(patch(player_mode="solo").status_code, 200)        # a count means nothing for one player
+        self.assertIsNone(self.catalog()[0]["max_players"])
+        self.assertEqual(patch(max_players=4).status_code, 400)
+        self.assertEqual(patch(player_mode="multiplayer", max_players=6).status_code, 200)
+        self.assertEqual(patch(max_players=0).status_code, 200)             # zero clears the count
+        self.assertIsNone(self.catalog()[0]["max_players"])
+        self.assertEqual(patch(player_mode="everyone").status_code, 400)

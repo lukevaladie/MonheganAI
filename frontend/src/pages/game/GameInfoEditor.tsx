@@ -1,9 +1,10 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Puff } from '../../components/Sprite.tsx'
+import { playersLabel } from '../../lib/api.ts'
 import type { GamePage } from './useGame.ts'
 
-type PageFields = Record<'name' | 'description' | 'about' | 'how_to_play' | 'cover_path' | 'player_mode', string>
+type PageFields = Record<'name' | 'description' | 'about' | 'how_to_play' | 'cover_path' | 'player_mode' | 'max_players', string>
 
 function CoverPreview({ url }: { url: string }) {
   const [failed, setFailed] = useState(false)
@@ -16,7 +17,7 @@ export function GameInfoEditor({ page }: { page: GamePage }) {
   const { game, change, busy } = page
   const [edits, setEdits] = useState<Partial<PageFields>>({})
   const field = (key: keyof PageFields) => ({
-    id: 'game-' + key, name: key, value: edits[key] ?? game[key],
+    id: 'game-' + key, name: key, value: edits[key] ?? String(game[key] ?? ''),
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
       const value = event.target.value
       setEdits(current => ({ ...current, [key]: value }))
@@ -26,7 +27,8 @@ export function GameInfoEditor({ page }: { page: GamePage }) {
   const host = game.published_url || game.draft_url
   const imagePath = view.cover_path.trim().replace(/^\/+/, '')
   const image = host && imagePath ? new URL('/' + imagePath.split('/').map(encodeURIComponent).join('/'), host).href : ''
-  const changed = Object.keys(edits).some(key => edits[key as keyof PageFields] !== game[key as keyof PageFields])
+  const changed = Object.keys(edits).some(key => edits[key as keyof PageFields] !== String(game[key as keyof PageFields] ?? ''))
+  const together = view.player_mode === 'multiplayer' || view.player_mode === 'both'
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -53,8 +55,12 @@ export function GameInfoEditor({ page }: { page: GamePage }) {
             <textarea {...field('about')} rows={4} maxLength={4000} />
           </div>
           <div className="field"><label htmlFor="game-player_mode">Players</label>
-            <select {...field('player_mode')}><option value="">Unspecified</option><option value="solo">Solo</option><option value="multiplayer">Multiplayer</option></select>
+            <select {...field('player_mode')}><option value="">Unspecified</option><option value="solo">Singleplayer</option><option value="multiplayer">Multiplayer</option><option value="both">Singleplayer + Multiplayer</option></select>
           </div>
+          {together && <div className="field"><label htmlFor="game-max_players">Most players</label>
+            <input {...field('max_players')} type="number" min={2} max={99} inputMode="numeric" placeholder="Optional" />
+            <span className="field__hint">Give a number to show a count such as “{view.player_mode === 'both' ? '1' : '2'}–4 players”. Leave it empty to show “{playersLabel(view.player_mode)}”.</span>
+          </div>}
           <div className="field">
             <label htmlFor="game-how_to_play">How to play</label>
             <input {...field('how_to_play')} maxLength={280} />
@@ -74,7 +80,7 @@ export function GameInfoEditor({ page }: { page: GamePage }) {
       <h2>Page preview</h2>
       <article><CoverPreview key={image} url={image} />
         <div className="editor-preview__body">
-          {view.player_mode && <span className="arcade__mode">{view.player_mode === 'solo' ? 'Solo' : 'Multiplayer'}</span>}
+          {view.player_mode && <span className="arcade__mode">{playersLabel(view.player_mode, together ? view.max_players : null)}</span>}
           <h3>{view.name || game.name}</h3>
           {view.description && <p>{view.description}</p>}
           {view.how_to_play && <section><h4>How to play</h4><p>{view.how_to_play}</p></section>}

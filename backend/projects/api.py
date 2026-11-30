@@ -227,6 +227,7 @@ def arcade(request, slug=None):
         "made_by": list(dict.fromkeys([g.created_by.username, *owners.get(g.pk, [])])),
         "plays": g.plays,
         "player_mode": g.player_mode,
+        "max_players": g.max_players,
         "how_to_play": g.how_to_play,
         "cover_url": published_url(g) + quote(g.cover_path) if g.cover_path else None,
         **({"about": g.about} if slug else {}),

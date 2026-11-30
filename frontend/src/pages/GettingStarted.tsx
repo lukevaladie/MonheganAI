@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Copyable } from '../components/Copyable.tsx'
-import { PongPreview } from '../components/PongPreview.tsx'
+import { PaddlePreview } from '../components/PaddlePreview.tsx'
 import { useTitle } from '../lib/useTitle.ts'
 import '../styles/guide.css'
 
@@ -27,10 +27,10 @@ export function GettingStarted() {
     <header className="guide__hero">
       <div>
         <h1>Make your first <em>browser game</em></h1>
-        <p>Start with Pong. Build two paddles, one ball and a scoreboard in your coding agent. Then give a friend a link to play.</p>
+        <p>Start with a paddle game. Build two paddles, one ball and a scoreboard in your coding agent. Then give a friend a link to play.</p>
         <a className="guide__start" href="#setup">Start with setup <span aria-hidden="true">↓</span></a>
       </div>
-      <PongPreview />
+      <PaddlePreview />
     </header>
     <div className="guide__layout">
       <nav className="guide__index" aria-label="Guide sections">
@@ -45,8 +45,10 @@ export function GettingStarted() {
           <p>Under <Link to="/account">Account → Publishing</Link>, request a verification email. Follow the link and accept the publisher terms so you can upload your game.</p>
         </section>
         <section id="build"><h2>Build one playable round</h2>
-          <p>Give the agent a small first version. The Pong court above shows how much you can do with one control and a clear win condition.</p>
-          <AgentPrompt>Build a browser Pong game against the computer. Let me drag my paddle or use the arrow keys. First to three wins. Add a restart button, keep the assets local, and put index.html at the root of the build. Run it so I can try a round.</AgentPrompt>
+          <p>First have your agent ask MonheganAI what it can host. The answer shapes the whole build: plain browser files with <code>index.html</code> at the root, everything bundled with the game, and no server of your own.</p>
+          <AgentPrompt>Use the MonheganAI connector to get the game requirements. Tell me in a few lines what a game needs to run there, and follow them for everything we build.</AgentPrompt>
+          <p>Then give it a small first version. The Paddle Rally court above shows how much you can do with one control and a clear win condition.</p>
+          <AgentPrompt>Build a browser paddle-and-ball game for MonheganAI against the computer. Let me drag my paddle or use the arrow keys. First to three wins. Add a restart button, keep the assets local, and put index.html at the root of the build. Run it so I can try a round.</AgentPrompt>
           <p>Play to three, restart, and tell your agent what to change. For online play, ask it to add an in-game invitation using the MonheganAI multiplayer SDK and test it in two browser windows.</p>
         </section>
         <section id="test"><h2>Playtest a checkpoint</h2>

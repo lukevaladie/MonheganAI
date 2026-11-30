@@ -15,7 +15,7 @@ function keepOnCourt(y: number) {
   return Math.max(halfPaddle + 3, Math.min(height - halfPaddle - 3, y))
 }
 
-export function PongPreview() {
+export function PaddlePreview() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const game = useRef(newGame())
   const keys = useRef(new Set<string>())
@@ -100,19 +100,19 @@ export function PongPreview() {
     if (bounds && round === 'playing') game.current.left = keepOnCourt((clientY - bounds.top) * height / bounds.height)
   }
 
-  return <figure className="pong">
-    <div className="pong__marquee"><span>PONG</span><output aria-label="Pong score" aria-live="polite">You {score[0]} <span> / </span> CPU {score[1]}</output></div>
-    <div className="pong__screen">
+  return <figure className="rally">
+    <div className="rally__marquee"><span>PADDLE RALLY</span><output aria-label="Paddle Rally score" aria-live="polite">You {score[0]} <span> / </span> CPU {score[1]}</output></div>
+    <div className="rally__screen">
       <canvas ref={canvas} width={width} height={height} tabIndex={round === 'playing' ? 0 : -1}
-        aria-label="Pong court. Use the up and down arrow keys or drag the left paddle."
+        aria-label="Paddle Rally court. Use the up and down arrow keys or drag the left paddle."
         onPointerDown={e => { if (round === 'playing') { e.currentTarget.setPointerCapture(e.pointerId); move(e.clientY) } }}
         onPointerMove={e => { if (e.pointerType === 'mouse' || e.buttons) move(e.clientY) }}
         onKeyDown={e => { if (['ArrowUp', 'ArrowDown'].includes(e.key)) { e.preventDefault(); keys.current.add(e.key) } }}
         onKeyUp={e => keys.current.delete(e.key)} onBlur={() => keys.current.clear()} />
-      {round !== 'playing' && <div className="pong__overlay">
+      {round !== 'playing' && <div className="rally__overlay">
         {round === 'over' && <strong>{score[0] === 3 ? 'You won!' : 'CPU won'}</strong>}
         <button type="button" onClick={start}>
-          {round === 'ready' ? 'Play Pong' : round === 'paused' ? 'Resume' : 'Play again'} <span aria-hidden="true">▶</span>
+          {round === 'ready' ? 'Play a round' : round === 'paused' ? 'Resume' : 'Play again'} <span aria-hidden="true">▶</span>
         </button>
       </div>}
     </div>

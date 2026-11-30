@@ -8,7 +8,8 @@ class ToolListTests(SimpleTestCase):
     def test_tools_take_a_project_and_never_a_user(self):
         tools = {tool.name: tool for tool in async_to_sync(server.list_tools)()}
         self.assertLessEqual(
-            {"create_project", "read_file", "edit_file", "save_checkpoint", "accept_proposal", "publish_version"},
+            {"create_project", "read_file", "edit_file", "save_checkpoint", "accept_proposal", "publish_version",
+             "get_game_requirements"},
             set(tools),
         )
         for name, tool in tools.items():

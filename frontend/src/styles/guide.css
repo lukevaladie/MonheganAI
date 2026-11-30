@@ -32,24 +32,24 @@
 .guide-prompt .copyable { display: block; background: transparent; border: 0; padding: 0; }
 .guide-prompt .copyable pre { white-space: pre-wrap; overflow-wrap: anywhere; font: .93rem/1.55 var(--font-text); color: #f2e7df; padding: .9rem 0 0; }
 .guide-prompt .copyable button { position: absolute; top: .52rem; right: .7rem; }
-.pong { margin: 0; padding: .85rem .85rem .6rem; background: #272323; border: 1px solid #56433a; border-bottom: 4px solid #45382f; border-radius: 12px; }
-.pong__marquee { display: flex; justify-content: space-between; align-items: center; color: #ffb184; padding: 0 .3rem .55rem; }
-.pong__marquee > span { font: 700 1.55rem/1 var(--font-pixel); letter-spacing: .015em; }
-.pong output, .pong figcaption { font: .72rem/1.45 var(--font-mono); }
-.pong output { color: #e1d7c7; }
-.pong output span { color: #9d8a83; padding: 0 .28rem; }
-.pong__screen { position: relative; isolation: isolate; border: 1px solid #525951; border-radius: 3px; background: radial-gradient(ellipse at 45% 60%, #21332f, #121f1f 85%); }
-.pong__screen::before { content: ''; position: absolute; inset: 0; z-index: -1; background-image: repeating-linear-gradient(0deg, transparent 0 3px, #0002 3px 4px); }
-.pong__screen::after { content: ''; position: absolute; top: 4%; bottom: 4%; left: 50%; width: 2px; z-index: -1; background: repeating-linear-gradient(#82968c80 0 5px, transparent 5px 11px); }
-.pong canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
-.pong canvas[tabindex="0"] { touch-action: none; }
-.pong__overlay { position: absolute; inset: 0; display: flex; gap: .5rem; flex-direction: column; align-items: center; justify-content: center; }
-.pong__overlay strong { color: #fff1cb; font-family: var(--font-pixel); font-size: 1.7rem; }
-.pong__overlay button { color: #241c17; background: #ffd6a1; box-shadow: 0 3px #997352; border: 1px solid #ffe6c4; border-radius: 3px; padding: .55rem .85rem; font: 600 .86rem var(--font-mono); cursor: pointer; }
-.pong__overlay button:hover { background: #ffe3be; }
-.pong__overlay button span { margin-left: .25rem; }
-.pong figcaption { min-height: 1.85rem; padding: .45rem .3rem 0; display: flex; justify-content: space-between; align-items: baseline; color: #d2c4b9; }
-.pong figcaption button { color: #ffca9b; padding: 0; border: 0; background: none; text-decoration: underline; cursor: pointer; font: inherit; }
+.rally { margin: 0; padding: .85rem .85rem .6rem; background: #272323; border: 1px solid #56433a; border-bottom: 4px solid #45382f; border-radius: 12px; }
+.rally__marquee { display: flex; justify-content: space-between; align-items: center; color: #ffb184; padding: 0 .3rem .55rem; }
+.rally__marquee > span { font: 700 1.55rem/1 var(--font-pixel); letter-spacing: .015em; }
+.rally output, .rally figcaption { font: .72rem/1.45 var(--font-mono); }
+.rally output { color: #e1d7c7; }
+.rally output span { color: #9d8a83; padding: 0 .28rem; }
+.rally__screen { position: relative; isolation: isolate; border: 1px solid #525951; border-radius: 3px; background: radial-gradient(ellipse at 45% 60%, #21332f, #121f1f 85%); }
+.rally__screen::before { content: ''; position: absolute; inset: 0; z-index: -1; background-image: repeating-linear-gradient(0deg, transparent 0 3px, #0002 3px 4px); }
+.rally__screen::after { content: ''; position: absolute; top: 4%; bottom: 4%; left: 50%; width: 2px; z-index: -1; background: repeating-linear-gradient(#82968c80 0 5px, transparent 5px 11px); }
+.rally canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.rally canvas[tabindex="0"] { touch-action: none; }
+.rally__overlay { position: absolute; inset: 0; display: flex; gap: .5rem; flex-direction: column; align-items: center; justify-content: center; }
+.rally__overlay strong { color: #fff1cb; font-family: var(--font-pixel); font-size: 1.7rem; }
+.rally__overlay button { color: #241c17; background: #ffd6a1; box-shadow: 0 3px #997352; border: 1px solid #ffe6c4; border-radius: 3px; padding: .55rem .85rem; font: 600 .86rem var(--font-mono); cursor: pointer; }
+.rally__overlay button:hover { background: #ffe3be; }
+.rally__overlay button span { margin-left: .25rem; }
+.rally figcaption { min-height: 1.85rem; padding: .45rem .3rem 0; display: flex; justify-content: space-between; align-items: baseline; color: #d2c4b9; }
+.rally figcaption button { color: #ffca9b; padding: 0; border: 0; background: none; text-decoration: underline; cursor: pointer; font: inherit; }
 @media (max-width: 700px) {
   .guide__hero { grid-template-columns: 1fr; gap: 1.5rem; }
   .guide__hero h1 em { display: inline; }

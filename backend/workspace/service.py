@@ -894,15 +894,34 @@ def decline_proposal(user, slug, proposal_id):
 # --- publishing -----------------------------------------------------------
 
 
-def arcade_details(project, *, player_mode=None, how_to_play=None, cover_path=None, description=None, about=None):
-    """Apply owner-supplied catalog information. Omitted fields keep their value."""
+MAX_PLAYERS = 99
+
+
+def arcade_details(project, *, player_mode=None, max_players=None, how_to_play=None, cover_path=None,
+                   description=None, about=None):
+    """Apply owner-supplied catalog information. Omitted fields keep their value.
+
+    max_players of 0 or an empty string clears the count, so the page shows the mode's name.
+    """
     from projects.models import PlayerMode
 
     fields = {}
     if player_mode is not None:
         if player_mode not in ("", *PlayerMode.values):
-            raise WorkspaceError("Choose Solo or Multiplayer, or leave the player mode unspecified.")
+            raise WorkspaceError("Choose singleplayer, multiplayer or both, or leave the player mode unspecified.")
         fields["player_mode"] = player_mode
+    if max_players is not None:
+        if isinstance(max_players, bool) or not str(max_players).strip().isdigit() and str(max_players).strip() != "":
+            raise WorkspaceError(f"Give the most players as a whole number from 2 to {MAX_PLAYERS}, or 0 to clear it.")
+        count = int(str(max_players).strip() or 0)
+        if count and not 2 <= count <= MAX_PLAYERS:
+            raise WorkspaceError(f"Give the most players as a whole number from 2 to {MAX_PLAYERS}, or 0 to clear it.")
+        fields["max_players"] = count or None
+    mode = fields.get("player_mode", project.player_mode)
+    if fields.get("max_players") and mode not in (PlayerMode.MULTIPLAYER, PlayerMode.BOTH):
+        raise WorkspaceError("Choose multiplayer or both before giving the most players.")
+    if "player_mode" in fields and mode not in (PlayerMode.MULTIPLAYER, PlayerMode.BOTH) and project.max_players:
+        fields.setdefault("max_players", None)  # a count has no meaning for a singleplayer game
     for key, value in (("how_to_play", how_to_play), ("description", description)):
         if value is not None:
             if not isinstance(value, str) or len(value.strip()) > 280:
@@ -1114,6 +1133,7 @@ def project_summary(project, membership):
         "name": project.name,
         "description": project.description,
         "player_mode": project.player_mode,
+        "max_players": project.max_players,
         "how_to_play": project.how_to_play,
         "cover_path": project.cover_path,
         "role": membership.role,
@@ -1211,7 +1231,8 @@ def update_project_settings(user, slug, changes):
         project.name = str(changes["name"]).strip()[:80] or project.name
         changed.append("name")
     changed.extend(arcade_details(project, **{
-        key: changes[key] for key in ("player_mode", "how_to_play", "cover_path", "description", "about") if key in changes
+        key: changes[key] for key in ("player_mode", "max_players", "how_to_play", "cover_path", "description", "about")
+        if key in changes
     }))
     if project.private or "listed" in changes:
         project.listed = bool(changes.get("listed")) and bool(project.published_sha) and not project.private
@@ -1282,7 +1303,8 @@ def fork_project(user, slug, name):
     created = create_project(user, name or f"{original.name} remix", private=original.private)
     game, _ = get_project(user, created["slug"])
     game.fork_credit = f"{original.name} ({original.slug}) by {original.created_by.username}, revision {sha}"
-    catalog = arcade_details(game, player_mode=original.player_mode, how_to_play=original.how_to_play,
+    catalog = arcade_details(game, player_mode=original.player_mode, max_players=original.max_players or 0,
+                             how_to_play=original.how_to_play,
                             cover_path=original.cover_path, description=original.description, about=original.about)
     game.runtime_version = review.runtime_version if review else original.runtime_version
     game.service_origins = review.origins if review else original.service_origins

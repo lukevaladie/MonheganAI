@@ -27,6 +27,7 @@ from workspace.service import WorkspaceError
 from .oauth import SCOPE, Provider
 
 INSTRUCTIONS = """\
+Before choosing a stack or writing a new game, call get_game_requirements.
 Build and test the game in the creator's local workspace using your native tools.
 MonheganAI serves browser-ready files from the Git tree, with index.html at its root.
 Build tools (including npm and Vite) run locally. Send the contents of the build output.
@@ -131,7 +132,7 @@ def _call(fn, user_id, args, kwargs):
 
 # Tools that only look, which a client may run without asking the person each time.
 READ_ONLY = {
-    "get_multiplayer_example", "export_game",
+    "get_multiplayer_example", "get_game_requirements", "export_game",
     "export_for_desktop",
     "list_projects", "list_files", "read_file", "search_files", "get_preview_url", "get_preview_log",
     "get_changes", "list_checkpoints", "list_proposals", "list_assets", "get_game_page", "list_playtest_feedback",
@@ -426,17 +427,20 @@ def get_game_page(user, project: str) -> str:
 @tool
 def update_game_page(user, project: str, name: str | None = None, description: str | None = None,
                      about: str | None = None, how_to_play: str | None = None, player_mode: str | None = None,
+                     max_players: int | None = None,
                      cover_path: str | None = None, listed: bool | None = None, private: bool | None = None,
                      allow_forks: bool | None = None, feedback_enabled: bool | None = None,
                      service_origins: list[str] | None = None, service_purpose: str | None = None) -> str:
     """Owner only. Edit a game page before or after publication without publishing a new build.
     Supply only fields to change. Use empty strings to clear optional text or the cover. Description and controls
-    allow 280 characters each, about allows 4000, and player_mode is solo, multiplayer, or empty. Cover paths
+    allow 280 characters each, about allows 4000, and player_mode is solo, multiplayer, both, or empty. With multiplayer
+    or both, set max_players (2 to 99) to show a count such as "1–4 players" in place of the mode name, or 0 to
+    clear it. Cover paths
     refer to game files or uploaded assets. Listing requires a published public game. Making a game private
     removes its listing. Set feedback_enabled to accept revision-specific player notes. service_origins declares
     exact HTTPS or WSS origins for APIs, media or multiplayer. Give their purpose in service_purpose before the next checkpoint. Bundle scripts locally. Renaming keeps the URL."""
     fields = dict(name=name, description=description, about=about, how_to_play=how_to_play, player_mode=player_mode,
-                  cover_path=cover_path, listed=listed, private=private, allow_forks=allow_forks,
+                  max_players=max_players, cover_path=cover_path, listed=listed, private=private, allow_forks=allow_forks,
                   feedback_enabled=feedback_enabled, service_origins=service_origins, service_purpose=service_purpose)
     service.update_project_settings(user, project, {key: value for key, value in fields.items() if value is not None})
     return _show(service.get_game_page(user, project))
@@ -470,14 +474,16 @@ def create_project_invite(user, project: str, role: str) -> str:
 @tool
 def publish_version(user, project: str, checkpoint: str = "", list_in_arcade: bool = False,
                     player_mode: str | None = None, how_to_play: str | None = None,
-                    cover_path: str | None = None, description: str | None = None, about: str | None = None) -> str:
+                    cover_path: str | None = None, description: str | None = None, about: str | None = None,
+                    max_players: int | None = None) -> str:
     """Make a checkpoint the public version at the game's stable address. Leave checkpoint empty to
     publish the newest one. With owner approval, list_in_arcade lists it for guests. Supply a description,
-    how_to_play controls, player_mode (solo or multiplayer), about story, and optionally a game-relative cover image.
+    how_to_play controls, player_mode (solo, multiplayer or both), max_players (2 to 99, shown as a player count),
+    about story, and optionally a game-relative cover image.
     Players start or join rooms inside the game. Omitted catalog fields keep their current values."""
     result = service.publish_version(user, project, checkpoint or None, listed=True if list_in_arcade else None,
-                                     player_mode=player_mode, how_to_play=how_to_play, cover_path=cover_path,
-                                     description=description, about=about)
+                                     player_mode=player_mode, max_players=max_players, how_to_play=how_to_play,
+                                     cover_path=cover_path, description=description, about=about)
     listed = " It is listed in the arcade." if result["listed_in_arcade"] else ""
     page = f"\nGame page: {result['game_page_url']}" if result["game_page_url"] else ""
     return f"Published checkpoint {result['published']} at {result['url']}.{listed}{page}"
@@ -554,6 +560,50 @@ def export_for_desktop(user, project: str, checkpoint: str = "", service_origin:
     Download the ZIP with its scoped header, extract the entire folder, and launch Game.exe."""
     from projects.exports import download_details
     return _show(download_details(user, project, checkpoint, desktop=True, online_origin=service_origin))
+
+
+GAME_REQUIREMENTS = """\
+What a game needs to run on MonheganAI. Read this before choosing a stack or writing code.
+
+Shape of a build
+- Static browser files with index.html at the root. Plain HTML, CSS and JavaScript work as they are.
+- Frameworks and bundlers (Vite, npm, TypeScript, Phaser, Three.js and so on) are fine: build locally and send the
+  contents of the output folder. Nothing is installed or built on the host.
+- Use relative paths, so the game works from the root of its own address. Bundle every script, font, image and sound
+  with the game. Pages cannot load code or media from other sites.
+- No server of your own runs during play. For saves, identity and multiplayer use the SDK below. A game that needs its
+  own backend must declare each HTTPS or WSS origin in update_game_page, and a moderator approves it per revision.
+
+What the hosted page refuses
+- alert, confirm and prompt do nothing. Draw dialogs in the page.
+- Forms cannot submit, and the page cannot open popups, new tabs or downloads. Read inputs in script.
+- eval and new Function are blocked. WebAssembly compiles normally.
+- No service workers, WebRTC, camera, microphone, location, screen capture, USB, HID, serial, Bluetooth or MIDI.
+- No SharedArrayBuffer or threaded WebAssembly. Export engine builds without threads.
+- Keyboard, mouse, touch, gamepad, pointer lock, fullscreen, Web Audio, canvas and WebGL all work.
+
+Sizes
+- 2 MiB for a file written through this connector, 5 MiB for a file in Git, 50 MiB for one push, and 100 MiB with at
+  most 2,000 files for a build. Larger images, sounds and models go through get_asset_upload_url (25 MB each).
+
+The SDK, when the game needs it
+- import * as monhegan from "/_platform/sdk.js" gives getPlayer(), playerStore and gameStore saves (64 KB a value,
+  1 MiB a player, 8 MiB of shared values), joinRoom() relay rooms for up to 32 players, and joinMatch() for
+  server-authoritative matches driven by server/rules.json.
+- Call get_multiplayer_example for a complete two-player game with server rules.
+- Keep a fallback so the game still runs from a local file server while you test.
+
+Before sending
+- Serve the build folder over HTTP and play a full round. Check the console for blocked requests.
+- Then follow the send steps in this connector's instructions, starting with prepare_game_transfer.
+"""
+
+
+@tool
+def get_game_requirements(user) -> str:
+    """Read what a game needs to run here: the build shape, what the hosted page refuses, size limits and the SDK.
+    Call this before choosing a stack or writing a new game, and before importing an existing one."""
+    return GAME_REQUIREMENTS
 
 
 @tool

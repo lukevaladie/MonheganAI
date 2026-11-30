@@ -98,7 +98,7 @@ async def play(browser):
     # Puffin Dash uses no SDK. Open its stable link directly in two tabs of one browser.
     await b.goto(PLATFORM + "/arcade")
     solo = b.get_by_role("listitem").filter(has=b.get_by_role("heading", name="Puffin Dash"))
-    await expect(solo.get_by_text("Solo", exact=True)).to_be_visible()
+    await expect(solo.get_by_text("Singleplayer", exact=True)).to_be_visible()
     await solo.get_by_role("link", name="Puffin Dash").click()
     url = await b.get_by_role("link", name="Play", exact=True).get_attribute("href")
     extra = await second.new_page()
