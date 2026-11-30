@@ -2,7 +2,7 @@
 
 Historical design notes. For implemented behavior and current setup, use the [product requirements](product-requirements.md), [creator guide](local-development.md) and [release operations](release-operations.md).
 
-> Historical snapshot of the [original plan](https://claude.ai/artifact/WhoJny42GaEfANGsKWAqAV), exported at revision 14. For what ships today, see the [current requirements](product-requirements.md), [hosted multiplayer and game exports](portable-games.md) and [roadmap](roadmap.md).
+> Historical snapshot of the original plan, exported at revision 14. For what ships today, see the [current requirements](product-requirements.md), [hosted multiplayer and game exports](portable-games.md) and [roadmap](roadmap.md).
 
 2026-11-28
 
@@ -97,7 +97,7 @@ Sixteen decisions are settled and four are recommendations you have not yet conf
 
 Two web services share one Django codebase and one Postgres database: the platform service, which people and agents log in to, and the games service, which only serves game files on a separate domain.
 
-_Diagram (architecture · 3 clients, 2 services, 3 stores): see the [living doc](https://claude.ai/artifact/WhoJny42GaEfANGsKWAqAV)._
+_Diagram (architecture · 3 clients, 2 services, 3 stores) omitted from this snapshot._
 
 Agents and creators talk only to the platform service. Players load a game from its own subdomain, and the game's SDK calls back to the platform for saves and rooms. Asset uploads go straight to R2 through a link the platform issues.
 

@@ -5,7 +5,7 @@
 1. Deploy the scanner and establish its isolated browser image first. Configure the verified sending domain and a monitored moderation mailbox. Confirm a real publisher receives a verification link, can accept the publisher terms, and can complete the getting-started guide.
 2. Inspect a small game with a root index and an intentionally incomplete candidate with a missing local script. Only the healthy candidate should be playable. Check a second browser and the latest public link after a failed update.
 3. Follow a direct game link and use its Report game link. Also try reporting from the platform footer and from the link beside a copied embed. Submit a report and confirm it reaches the operator. Check the private admin report, recall a disposable revision, then verify the game host, pinned URLs and new multiplayer admissions enforce the recall.
-4. Confirm a full restore of the database, hash-verified asset snapshots, and a live save into an isolated environment. Review the operator contact, privacy information and license grants before public source release.
+4. Confirm a full restore of the database, hash-verified asset snapshots, and a live save into an isolated environment. Set `OPERATOR_NAME` and `OPERATOR_EMAIL`, then read the terms and privacy pages as a visitor would. Have the terms, the minimum age and the copyright complaint procedure reviewed for the places you operate in before opening registration.
 
 ## Publisher and safety email
 
@@ -39,7 +39,15 @@ To add a breaking runtime, preserve the registered v1 files and lockfile, instal
 
 The production Blueprint uses one platform process and one game-host process. Relay and authoritative rooms each enforce a per-publisher cap inside their process. The caps are independent. Before adding replicas, move admission counts to shared storage, and route authoritative seats to the process that owns the room. Player progress persists across process restarts. Active matches are transient.
 
-Default per-publisher allowances are 256 MiB of stored Git objects and registered assets, 250 upload operations and 100 new scan receipts per UTC day, and 12 active rooms per multiplayer engine. Storage accounts for retained uploads, including withdrawn assets kept by older releases. Each distinct sealed copy of an uploaded asset also counts toward its publisher’s storage. Workflow reservations and browser VM reservations each have a separate monthly compute ceiling.
+Default per-publisher allowances are 256 MiB of stored Git objects and registered assets, 250 upload operations and 100 new scan receipts per UTC day, 600 new scan receipts per calendar month (`PUBLISHER_MONTHLY_SCANS`), and 12 active rooms per multiplayer engine. Storage accounts for retained uploads, including withdrawn assets kept by older releases. Each distinct sealed copy of an uploaded asset also counts toward its publisher’s storage. Workflow reservations and browser VM reservations each have a separate monthly compute ceiling. The maintenance job emails the operator when either passes 80%.
+
+Git objects and saves share one database. Set `DATABASE_STORAGE_BYTES` to the size of its disk. Uploads, pushes and new saves pause at 80% of it, so sign-in, play and moderation keep working while you add room. The hourly maintenance job also removes Git objects nothing refers to. Size the disk for the publishers you expect: the default allowance lets a single publisher store 256 MiB.
+
+Saves made through the SDK are limited to 1 MiB for each player in a game (`STORE_PLAYER_BYTES`), 8 MiB for a game’s shared values (`STORE_SHARED_BYTES`) and 64 MiB for a game in total (`STORE_GAME_BYTES`). A push may hold at most 20,000 objects and expand to 200 MiB.
+
+Sign-in, password, report, save and agent sign-in limits count requests by visitor address. Behind a proxy, confirm the workshop sees each visitor’s own address: sign in as staff and open `/api/me`, which shows `seen_address`. If it shows the proxy, set `CLIENT_ADDRESS_HEADER` to the header your host overwrites with the visitor’s address, or correct `NUM_PROXIES`. A wrong value makes every visitor share one allowance.
+
+Browsers treat every game on the games domain as one site, so one game can set cookies that reach the others. Request a listing for your games domain on the [Public Suffix List](https://publicsuffix.org/submit/) to separate them.
 
 ## Review and suspension
 

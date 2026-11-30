@@ -4,7 +4,7 @@ Run your own collaborative browser-game workshop and arcade, or take one game an
 
 ## Running it locally
 
-Start with the [self-hosting guide](docs/self-hosting.md). It covers local setup, connecting two coding agents, reviewing a proposal, publishing to the arcade, safety inspection and an independent export. The React frontend, Django services, MCP tools, Git backend, multiplayer engines, inspection pipeline, migrations and browser tests are included. With local PostgreSQL and ClamAV ready, run `make setup` followed by `make dev`, then open `http://localhost:8000`. The [optional Render example](deploy/render.example.yaml) describes a hosted deployment. Supply your own domains and credentials.
+Start with the [self-hosting guide](docs/self-hosting.md). It covers local setup, connecting two coding agents, reviewing a proposal, publishing to the arcade, safety inspection and an independent export. The React frontend, Django services, MCP tools, Git backend, multiplayer engines, inspection pipeline, migrations and browser tests are included. With local PostgreSQL and ClamAV ready, run `make setup` followed by `make dev` on Linux or macOS, then open `http://localhost:8000`. On Windows, follow the guide’s manual steps. The [optional Render example](deploy/render.example.yaml) describes a hosted deployment. Supply your own domains and credentials.
 
 ## What works
 
@@ -51,6 +51,6 @@ Games import `/_platform/sdk.js`. A checkpoint records its compatible runtime li
 
 ## Licensing and contributions
 
-The workshop and arcade use [AGPL-3.0-only](LICENSE). The original browser SDK, portable runtime, desktop shell, local game packager and reference game use [MIT](runtime/LICENSE). [License notices](NOTICE.md) Colyseus, Electron and other dependencies retain their upstream licenses. Game creators retain the rights to their games and assets. Keep license and attribution files when redistributing an export. For changes, include a local test of the SDK, host or example you changed. Report vulnerabilities privately to a repository maintainer.
+The workshop and arcade use [AGPL-3.0-only](LICENSE). The original browser SDK, portable runtime, desktop shell, local game packager and reference game use [MIT](runtime/LICENSE). [License notices](NOTICE.md) Colyseus, Electron and other dependencies retain their upstream licenses. Game creators retain the rights to their games and assets. Keep license and attribution files when redistributing an export. For changes, include a local test of the SDK, host or example you changed. Report vulnerabilities privately as the [security policy](SECURITY.md) describes.
 
-This repository is private during release preparation. The [contribution guide](CONTRIBUTING.md) includes local checks. An optional [CI workflow](deploy/ci.example.yml) is provided for operators who choose to enable it.
+If you run a workshop for other people, set `OPERATOR_NAME`, `OPERATOR_EMAIL` and `SOURCE_URL` so its terms, privacy notice and footer say who operates it and where its source is. The [contribution guide](CONTRIBUTING.md) includes local checks. An optional [CI workflow](deploy/ci.example.yml) is provided for operators who choose to enable it.

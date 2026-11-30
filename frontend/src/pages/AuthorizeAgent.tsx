@@ -30,6 +30,11 @@ export function AuthorizeAgent() {
   function answer(allow: boolean) {
     void run(async () => {
       const { redirect } = await api<{ redirect: string }>(`agent-requests/${key}`, 'POST', { allow })
+      // The server already refuses these. A script address here would run with this page's sign-in.
+      const scheme = new URL(redirect).protocol
+      if (['javascript:', 'data:', 'vbscript:', 'blob:', 'file:', 'about:'].includes(scheme)) {
+        throw new Error('This agent asked to return to an unsafe address. Start again from your agent.')
+      }
       window.location.assign(redirect)
     })
   }

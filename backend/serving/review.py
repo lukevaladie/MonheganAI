@@ -114,6 +114,15 @@ def review_for(project, tree, revision, *, draft=False):
                 consume(project.created_by_id, "scans", settings.PUBLISHER_DAILY_SCANS)
             except WorkspaceError as exc:
                 raise ScanIssue(str(exc), "pending") from exc
+            from django.db.models import Sum
+            from django.utils import timezone
+            from projects.models import PublisherUsage
+            started = PublisherUsage.objects.filter(
+                owner_id=project.created_by_id, day__gte=timezone.localdate().replace(day=1)
+            ).aggregate(total=Sum("scans"))["total"] or 0
+            if started > settings.PUBLISHER_MONTHLY_SCANS:
+                # Inspection compute is shared by every publisher on the installation.
+                raise ScanIssue("This publisher has used its inspections for the month. Ask the operator for more.", "pending")
     return review
 
 
@@ -171,7 +180,12 @@ def inspect_build(review, store):
                 seal_asset(asset, digest, data, review.project.created_by_id)
             hashes[asset.public_id] = digest
         from .browser import inspect_browser
-        browser_checked = inspect_browser(review, store, tree, assets, hashes)
+        # A signature refresh re-reads the same sealed bytes. The page already passed the
+        # browser under this policy, so only the byte scan needs repeating.
+        if review.browser_checked and review.browser_policy == CHECK_POLICY and review.assets == hashes and review.file_count == count:
+            browser_checked = True
+        else:
+            browser_checked = inspect_browser(review, store, tree, assets, hashes)
         if scanner_version() != engine:
             raise ScanIssue("Scanner signatures changed. Retry the check.")
         files = "file" if count == 1 else "files"

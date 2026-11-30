@@ -155,7 +155,13 @@ def serve_asset(request, asset_id, name):
 
 @csrf_exempt
 def serve_game_file(request, path):
-    if path == "server/rules.json":
+    # Git path lookup skips empty segments, so "server//rules.json" would reach the same file.
+    # Compare the path the way the lookup reads it, and refuse spellings no build link uses.
+    segments = [segment for segment in path.split("/") if segment]
+    if "//" in path or path.startswith("/") or "." in segments or ".." in segments:
+        raise Http404("There is no file at this address.")
+    if segments == ["server", "rules.json"]:
+        # Match rules run on the server and are never sent to players.
         raise Http404
     target = parse_host(request.get_host())
     if target is None:

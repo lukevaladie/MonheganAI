@@ -238,7 +238,12 @@ def arcade(request, slug=None):
         pin = checkpoint_url(game, sha)
         latest = published_url(game) if game.published_sha else None
         play = pin if revision else latest + "?release=" + sha
+        # Players see which outside services this revision was approved to contact, and why.
+        from serving.models import BuildReview
+        approved = BuildReview.objects.filter(project=game, revision=sha, origins_approved=True).exclude(origins=[]).first()
+        services = {"origins": approved.origins, "purpose": approved.origin_purpose} if approved else None
         return Response({**cards[0], "private": game.private, "url": play, "pinned_url": pin, "latest_url": latest,
+                         "services": services,
                          "revision": sha, "is_checkpoint": bool(revision), "feedback_enabled": game.feedback_enabled,
                          "ticket": note_ticket(game, sha)})
     return Response(cards)

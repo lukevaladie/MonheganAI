@@ -69,6 +69,7 @@ export function SignIn({ mode }: { mode: 'login' | 'signup' }) {
         </div>
         {!signingUp && <Link className="small" to="/forgot-password">Forgot password?</Link>}
         {error && <p role="alert" className="notice notice--error">{error}</p>}
+        {signingUp && <p className="muted small">By creating an account you confirm you are 13 or older and accept the <Link to="/terms" target="_blank">terms of use</Link> and <Link to="/privacy" target="_blank">privacy notice</Link>.</p>}
         <div className="row">
           <button className="button" disabled={busy || !session.ready}>
             {signingUp ? 'Create account' : 'Sign in'}

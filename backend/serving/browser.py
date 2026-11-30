@@ -4,6 +4,7 @@ import json
 import logging
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 from django.conf import settings
@@ -14,9 +15,12 @@ log = logging.getLogger(__name__)
 
 
 VM_SECONDS = 120
+# The least one browser check is charged, covering machine start-up and shutdown.
+MIN_VM_SECONDS = 30
 
 
 def reserve_browser():
+    """Set aside a whole machine lifetime before launching it. Returns the month charged."""
     from django.db import transaction
     from django.utils import timezone
     from .models import ScanMonth
@@ -26,6 +30,16 @@ def reserve_browser():
             raise ScanIssue("The monthly browser inspection allowance is used.", "pending")
         month.browser_seconds += VM_SECONDS
         month.save(update_fields=["browser_seconds"])
+        return month.pk
+
+
+def settle_browser(month, elapsed):
+    """Return the unused part of a machine's reservation once it has been shut down."""
+    from django.db.models import F
+    from .models import ScanMonth
+    refund = VM_SECONDS - min(VM_SECONDS, max(MIN_VM_SECONDS, int(elapsed) + 1))
+    if refund:
+        ScanMonth.objects.filter(pk=month, browser_seconds__gte=refund).update(browser_seconds=F("browser_seconds") - refund)
 
 
 KIT = settings.BASE_DIR.parent / "inspection" / ".browser-kit"
@@ -84,8 +98,11 @@ def inspect_browser(review, store, tree, assets, hashes):
                 archive.write(version.client, "_platform/colyseus.js")
             if mode == "render":
                 target = json.loads((KIT / "target.json").read_text(encoding="utf-8"))
-                reserve_browser()
+                month = reserve_browser()
+                started = time.monotonic()
                 code = asyncio.run(remote(candidate, target))
+                # Only a machine that was shut down cleanly is trued up. A failure keeps the full reservation.
+                settle_browser(month, time.monotonic() - started)
             elif mode == "docker":
                 from uuid import uuid4
                 name = "monhegan-inspect-" + uuid4().hex

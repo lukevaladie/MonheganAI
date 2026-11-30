@@ -128,13 +128,15 @@ class SafetyGateTests(TestCase):
         self.assertContains(self.get_build(checkpoint), "Another v1 round")
         self.assertNotIn("scores.example.org", self.get_build(checkpoint)["Content-Security-Policy"])
 
-    def test_new_scanner_generation_rechecks_previews_and_preserves_the_release(self):
+    def test_new_scanner_generation_keeps_approved_revisions_and_the_release_available(self):
+        # Sealed bytes approved under the current inspection policy keep serving through a
+        # signature update. serving.test_hardening covers the weekly refresh and detections.
         next_revision = self.save("Previously checked preview")
         self.assertContains(self.get_build(next_revision), "Previously checked preview")
         ScanBatch.objects.create(engine="ClamAV 1.4/999/new-definitions", started_at=timezone.now())
         with override_settings(SCAN_MODE="workflow", PLATFORM_SERVICE=False, DEBUG=True):
-            self.assertEqual(self.get_build(next_revision).status_code, 503)
-            self.assertEqual(self.get_build(self.first).status_code, 503)
+            self.assertContains(self.get_build(next_revision), "Previously checked preview")
+            self.assertContains(self.get_build(self.first), "Approved track")
             self.assertContains(self.get_build(), "Approved track")
 
     def test_unavailable_scanner_blocks_new_revision_and_publication(self):

@@ -14,6 +14,9 @@ class User(AbstractUser):
     terms_version = models.CharField(max_length=32, blank=True, db_default="")
     terms_accepted_at = models.DateTimeField(null=True, blank=True)
     publishing_suspended = models.BooleanField(default=False, db_default=False)
+    # The site terms shown beside the sign-up button, recorded when the account is created.
+    account_terms_version = models.CharField(max_length=32, blank=True, db_default="")
+    account_terms_accepted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta(AbstractUser.Meta):
         constraints = [

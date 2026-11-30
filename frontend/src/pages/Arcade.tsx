@@ -38,7 +38,7 @@ function GameCard({ game }: { game: ArcadeGame }) {
   </li>
 }
 
-type GameDetails = ArcadeGame & { about: string; private: boolean; pinned_url: string; latest_url: string | null; revision: string; is_checkpoint: boolean; feedback_enabled: boolean; ticket: string }
+type GameDetails = ArcadeGame & { services: { origins: string[]; purpose: string } | null; about: string; private: boolean; pinned_url: string; latest_url: string | null; revision: string; is_checkpoint: boolean; feedback_enabled: boolean; ticket: string }
 
 function Detail({ game }: { game: GameDetails }) {
   const navigate = useNavigate()
@@ -73,9 +73,14 @@ function Detail({ game }: { game: GameDetails }) {
         </div>
       </header>
       <div className="game-info__details">
-        {(game.how_to_play || game.about || game.fork_credit) && <div className="game-info__reading">
+        {(game.how_to_play || game.about || game.fork_credit || game.services) && <div className="game-info__reading">
           {game.how_to_play && <section><h2>How to play</h2><p>{game.how_to_play}</p></section>}
           {game.about && <section><h2>About the game</h2><p className="game-info__story">{game.about}</p></section>}
+          {game.services && <section>
+            <h2>Outside services</h2>
+            <p>While you play, this game also contacts {game.services.origins.map((origin) => new URL(origin).host).join(', ')}.</p>
+            {game.services.purpose && <p className="muted">The creator says: {game.services.purpose}</p>}
+          </section>}
           {game.fork_credit && <p className="small muted">Remixed from {game.fork_credit}</p>}
         </div>}
         <aside className="game-info__sharing" aria-label="Game sharing and feedback">

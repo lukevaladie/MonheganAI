@@ -9,13 +9,15 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
+from config.api_auth import ByAddress
+
 from serving.jobs import revision_status
 from serving.models import PlayerNote
 from workspace import service
 from .models import Project
 
 
-class NoteThrottle(UserRateThrottle):
+class NoteThrottle(ByAddress, UserRateThrottle):
     scope = "game-notes"
     rate = "12/hour"
 

@@ -113,7 +113,8 @@ export function People({ page }: { page: GamePage }) {
             </button>
           </div>
           <p className="muted small">
-            {can[inviteRole]} The link works once, for whoever opens it first.
+            {can[inviteRole]} The link works once, for whoever accepts it first.
+            {inviteRole !== 'player' && ' Before sending changes, they verify their email and accept the publisher terms in Account.'}
           </p>
           {game.invites?.map((invite) => (
             <div key={invite.code} className="stack stack--tight">

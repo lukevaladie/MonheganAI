@@ -9,6 +9,8 @@ interface SessionData {
   /** The domain games are served from, for showing a game's address before it exists. */
   games_domain: string
   mcp_url: string
+  /** Who runs this installation, as its operator configured it. Empty strings until they do. */
+  operator?: { name: string; email: string; providers: string; source: string }
 }
 
 interface Session extends SessionData {

@@ -33,9 +33,16 @@ def restricted(response, project, target, origins=()):
         "base-uri 'self'; object-src 'none'; form-action 'none'; frame-src 'none'; "
         "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
         f"connect-src 'self' blob: data: {relay} {matches} {services}; img-src 'self' blob: data: {services}; "
-        f"media-src 'self' blob: data: {services}; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors {ancestors}"
+        f"media-src 'self' blob: data: {services}; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors {ancestors}; "
+        # Peer connections bypass connect-src, so they would let a game reach hosts no moderator approved.
+        "webrtc 'block'"
     )
-    response["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    response["Permissions-Policy"] = (
+        "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), hid=(), serial=(), "
+        "bluetooth=(), midi=(), clipboard-read=(), idle-detection=(), local-fonts=(), window-management=(), "
+        "publickey-credentials-get=(), publickey-credentials-create=(), otp-credentials=(), identity-credentials-get=(), "
+        "browsing-topics=(), attribution-reporting=()"
+    )
     response["Referrer-Policy"] = "no-referrer"
     response["X-Content-Type-Options"] = "nosniff"
     return response

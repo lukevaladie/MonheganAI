@@ -53,6 +53,8 @@ class StoreEntry(models.Model):
     player = models.ForeignKey(Player, null=True, blank=True, on_delete=models.CASCADE, related_name="entries")
     key = models.CharField(max_length=120)
     value = models.JSONField()
+    # Bytes of JSON as received, so the store's limits can be totalled without reading the values.
+    size = models.PositiveIntegerField(default=0, db_default=0)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

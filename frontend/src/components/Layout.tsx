@@ -45,7 +45,9 @@ export function Layout() {
         <div className="container site-footer__inner">
           <span>{brand.name}</span>
           <Link to="/report">Report a game</Link>
+          <Link to="/terms">Terms</Link>
           <Link to="/privacy">Privacy</Link>
+          {session.operator?.source && <a href={session.operator.source} rel="noreferrer">Source</a>}
           <Link to="/getting-started">Getting started</Link>
           <Link to="/arcade">Browse arcade</Link>
         </div>

@@ -14,6 +14,20 @@ The game host resolves the address to a published commit, checkpoint or draft an
 
 Build tools run before upload. Bundle executable browser dependencies with the game. A managed Colyseus match runs the revision’s `server/rules.json`. Games that need their own Node process, Python application, database or other API during play require a separately operated service. Owners can declare its HTTPS or WSS origin. Inspection covers the uploaded build and rules. [Managed rules and limits](portable-games.md#write-an-authoritative-game) · [Browser policy](../backend/serving/policy.py)
 
+## What the hosted browser sandbox refuses
+
+Every hosted game page is served with a restrictive policy, whether it is opened directly or embedded. Check a game against this list before sending it.
+
+- `alert`, `confirm` and `prompt` do nothing. Draw dialogs in the page.
+- Forms cannot submit and the page cannot open popups, new tabs or downloads. Read input values in script.
+- Scripts, styles, fonts, images and media load from the game’s own files. Requests go to the game’s own address, the relay, its managed match, and external origins a moderator approved for that revision. Bundle libraries and fonts with the build.
+- `eval` and `new Function` are blocked. WebAssembly compiles normally.
+- Service workers, WebRTC peer connections, camera, microphone, location, screen capture, USB, HID, serial, Bluetooth and MIDI are unavailable.
+- Pages are not cross-origin isolated, so `SharedArrayBuffer` and threaded WebAssembly builds do not run. Export engine builds without threads.
+- Other games’ pages cannot be framed, and a private game cannot be embedded.
+
+Size limits: 2 MiB for a file written through MCP, 5 MiB for a file in Git, 50 MiB and 20,000 objects for one push, 100 MiB and 2,000 files for a build, and 25 MB for an uploaded asset. Saves are limited to 64 KB a value, 1 MiB a player and 8 MiB of shared values for each game. [Browser policy](../backend/serving/policy.py)
+
 ## Three decisions an agent can explain
 
 | Game | Before building | What to verify on import | What the creator hears |

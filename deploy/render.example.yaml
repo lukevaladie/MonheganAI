@@ -44,6 +44,20 @@ projects:
         sync: false
       - key: DEFAULT_FROM_EMAIL
         sync: false
+      # Shown on the terms and privacy pages and in /.well-known/security.txt.
+      - key: OPERATOR_NAME
+        sync: false
+      - key: OPERATOR_EMAIL
+        sync: false
+      # The companies that host this workshop and handle its files and mail, for the privacy page.
+      - key: SERVICE_PROVIDERS
+        sync: false
+      # Where visitors can get the source of this workshop, linked from its footer.
+      - key: SOURCE_URL
+        sync: false
+      # The size of the database disk in bytes. Uploads and saves pause at 80% of it.
+      - key: DATABASE_STORAGE_BYTES
+        value: '1073741824'
       - key: R2_BUCKET
         sync: false
       - key: R2_ACCOUNT_ID
@@ -117,7 +131,7 @@ projects:
       plan: 0.5c-512mb
       schedule: 17 * * * *
       buildCommand: pip install -r backend/requirements.txt
-      startCommand: python backend/manage.py maintain_publications
+      startCommand: python backend/manage.py maintain_publications && python backend/manage.py gitgc --delete
       envVars:
       - key: DATABASE_URL
         fromDatabase:

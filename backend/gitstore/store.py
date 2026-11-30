@@ -20,10 +20,14 @@ class ObjectTooLarge(OSError):
 
 
 class PostgresObjectStore(MemoryObjectStore):
-    def __init__(self, project_id, max_object_bytes=None):
+    def __init__(self, project_id, max_object_bytes=None, defer_quota=False):
         super().__init__()
         self.project_id = project_id
         self.max_object_bytes = max_object_bytes
+        # A push adds its objects one at a time. Totalling the publisher's storage after
+        # each one makes a large push quadratic, so the push checks once, at the end.
+        self.defer_quota = defer_quota
+        self._quota_due = False
         self._cache = {}
         self._commits_loaded = False
 
@@ -96,14 +100,31 @@ class PostgresObjectStore(MemoryObjectStore):
             )
         if rows:
             from django.db import transaction
-            from projects.models import Project
-            from projects.publishing import check_storage, lock_owner
-            owner = Project.objects.values_list("created_by_id", flat=True).get(pk=self.project_id)
-            with transaction.atomic():
-                lock_owner(owner)
+            if self.defer_quota:
                 GitObject.objects.bulk_create(rows, ignore_conflicts=True, batch_size=200)
-                check_storage(owner)
+                self._quota_due = True
+            else:
+                from projects.publishing import check_storage, lock_owner
+                owner = self._owner()
+                with transaction.atomic():
+                    lock_owner(owner)
+                    GitObject.objects.bulk_create(rows, ignore_conflicts=True, batch_size=200)
+                    check_storage(owner)
             self._cache.update(added)
+
+    def _owner(self):
+        from projects.models import Project
+        return Project.objects.values_list("created_by_id", flat=True).get(pk=self.project_id)
+
+    def check_quota(self):
+        """Apply the storage limits to everything added since the last check.
+
+        The caller holds the transaction open, so a refusal here discards the objects.
+        """
+        if self._quota_due:
+            from projects.publishing import check_storage
+            check_storage(self._owner())
+            self._quota_due = False
 
     def sizes(self, shas):
         """Byte sizes for many objects in one query."""
@@ -183,7 +204,7 @@ class PostgresRefsContainer(DictRefsContainer):
 class PostgresRepo(MemoryRepo):
     """A bare repository whose objects and refs live in Postgres."""
 
-    def __init__(self, project_id, allow=None, max_object_bytes=None):
+    def __init__(self, project_id, allow=None, max_object_bytes=None, defer_quota=False):
         super().__init__()
-        self.object_store = PostgresObjectStore(project_id, max_object_bytes)
+        self.object_store = PostgresObjectStore(project_id, max_object_bytes, defer_quota=defer_quota)
         self.refs = PostgresRefsContainer(project_id, allow=allow)

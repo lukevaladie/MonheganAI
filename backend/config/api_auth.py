@@ -16,19 +16,35 @@ class SessionAuth(SessionAuthentication):
         return super().authenticate(request)
 
 
-class SignInThrottle(AnonRateThrottle):
-    """Slows down password guessing: attempts are counted per address."""
+class ByAddress:
+    """Counts by the visitor's address as this installation's proxy reports it."""
+
+    def get_ident(self, request):
+        from . import ratelimit
+        return ratelimit.request_address(request)
+
+
+class SignInThrottle(ByAddress, AnonRateThrottle):
+    """Slows down password guessing: attempts are counted per address.
+
+    The stock throttle ignores anyone who is signed in, which would let an
+    account holder guess at other accounts without limit. This one counts
+    every caller by address.
+    """
 
     rate = "20/min"
     scope = "sign-in"
 
+    def get_cache_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
 
-class ResetThrottle(UserRateThrottle):
+
+class ResetThrottle(ByAddress, UserRateThrottle):
     rate = "5/hour"
     scope = "password-reset"
 
 
-class PasswordThrottle(UserRateThrottle):
+class PasswordThrottle(ByAddress, UserRateThrottle):
     """The same, for someone already signed in who is asked for their current password."""
 
     rate = "10/min"

@@ -5,8 +5,11 @@ and receives tokens. The MCP SDK runs the protocol; Provider is the storage
 and the one decision that is ours: showing the person a page to say yes.
 """
 
+import json
+import re
 import secrets
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from asgiref.sync import sync_to_async
 from django.conf import settings
@@ -34,6 +37,38 @@ CODE_LIFETIME = timedelta(minutes=5)
 ACCESS_LIFETIME = timedelta(hours=1)
 REFRESH_LIFETIME = timedelta(days=90)
 MAX_CLIENTS = 5000
+# Registration is anonymous, so everything a client can store about itself is bounded.
+MAX_CLIENT_BYTES = 4096
+MAX_REDIRECT_URIS = 10
+# Schemes a browser would execute or open as a document, and ones that are never an app's return address.
+UNSAFE_SCHEMES = {"javascript", "data", "vbscript", "file", "blob", "about", "view-source", "filesystem",
+                  "ws", "wss", "ftp", "mailto", "tel", "sms", "chrome", "chrome-extension", "resource", "jar"}
+# Control characters, spaces and backslashes, which browsers normalise in surprising ways.
+UNSAFE_CHARACTERS = re.compile(r"[\x00-\x20\\]")
+LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+
+
+def safe_redirect_uri(value):
+    """Whether a browser may be sent to this address after the person answers.
+
+    Agents return to an HTTPS page, to a port on the person's own machine, or to an
+    app's private scheme such as cursor://. Anything a browser would execute or
+    treat as a document in the platform's own origin is refused.
+    """
+    value = str(value or "")
+    if not value or len(value) > 1000 or UNSAFE_CHARACTERS.search(value):
+        return False
+    try:
+        parts = urlsplit(value)
+        host = parts.hostname
+    except ValueError:
+        return False
+    scheme = parts.scheme.lower()
+    if scheme == "https":
+        return bool(host)
+    if scheme == "http":
+        return host in LOOPBACK
+    return bool(re.fullmatch(r"[a-z][a-z0-9+.-]{1,63}", scheme)) and scheme not in UNSAFE_SCHEMES and value[len(scheme):].startswith("://")
 
 
 def _issue(kind, client, user_id, scopes, lifetime, family=None, data=None):
@@ -85,6 +120,9 @@ def answer_request(key, user, allow):
         return None
     params = request.params
     request.delete()
+    if not safe_redirect_uri(params["redirect_uri"]):
+        # Refuses clients registered before return addresses were checked.
+        return None
     if not allow:
         return construct_redirect_uri(params["redirect_uri"], error="access_denied", state=params["state"])
     code, _ = _issue(OAuthGrant.Kind.CODE, request.client, user.pk, params["scopes"], CODE_LIFETIME, data=params)
@@ -102,12 +140,28 @@ class Provider:
 
     @sync_to_async
     def register_client(self, client_info):
+        info = client_info.model_dump(mode="json")
+        uris = info.get("redirect_uris") or []
+        if len(uris) > MAX_REDIRECT_URIS or not all(safe_redirect_uri(uri) for uri in uris):
+            raise RegistrationError(
+                "invalid_redirect_uri",
+                "Return to an https:// address, a port on localhost, or your app's own URL scheme.")
+        if len(json.dumps(info)) > MAX_CLIENT_BYTES:
+            raise RegistrationError("invalid_client_metadata", "Shorten the client registration.")
+        now = timezone.now()
+        # Expired sign-ins no longer keep their client alive.
+        OAuthGrant.objects.filter(expires_at__lt=now).delete()
         # Registration is open to anyone, so clear out clients that registered and were never approved.
-        stale = timezone.now() - timedelta(days=1)
-        OAuthClient.objects.filter(created_at__lt=stale, grants__isnull=True).delete()
+        OAuthClient.objects.filter(created_at__lt=now - timedelta(days=1), grants__isnull=True).delete()
         if OAuthClient.objects.count() >= MAX_CLIENTS:
-            raise RegistrationError("invalid_client_metadata", "No more clients can be registered right now.")
-        OAuthClient.objects.create(client_id=client_info.client_id, info=client_info.model_dump(mode="json"))
+            # Make room by dropping the oldest clients nobody has approved, once their
+            # ten-minute approval window has passed, so a flood cannot shut new agents out.
+            waiting = OAuthClient.objects.filter(created_at__lt=now - REQUEST_LIFETIME, grants__isnull=True)
+            oldest = list(waiting.order_by("created_at").values_list("pk", flat=True)[:500])
+            OAuthClient.objects.filter(pk__in=oldest).delete()
+            if OAuthClient.objects.count() >= MAX_CLIENTS:
+                raise RegistrationError("invalid_client_metadata", "No more clients can be registered right now.")
+        OAuthClient.objects.create(client_id=client_info.client_id, info=info)
 
     @sync_to_async
     def authorize(self, client, params: AuthorizationParams):

@@ -12,11 +12,14 @@ from functools import wraps
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
+from django.db.models import Sum
 from django.http import FileResponse, Http404, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
 from accounts.models import User
+from config import ratelimit
 from projects.models import Project
 from serving.addresses import parse_host
 
@@ -27,6 +30,9 @@ KEY_RE = re.compile(r"^[\w.\-:/]{1,120}$")
 ROOM_RE = re.compile(r"^[\w\-]{1,60}$")
 MAX_VALUE_BYTES = 64 * 1024
 MAX_KEYS = {"player": 200, "game": 2000}
+# Per visitor address: (events, seconds). Sized for a classroom sharing one address; the byte limits do the bounding.
+WRITES_PER_ADDRESS = (1200, 60)
+NEW_GUESTS_PER_ADDRESS = (240, 3600)
 SDK_PATH = settings.BASE_DIR.parent / "sdk" / "monhegan.js"
 
 
@@ -186,21 +192,56 @@ def store_entry(request, player, scope, key):
         entries.filter(key=key).delete()
         return JsonResponse({"found": False, "value": None})
     project, environment, _label = request.game
+    address = ratelimit.request_address(request)
+    if not ratelimit.hit("store-write", address, *WRITES_PER_ADDRESS):
+        return _error(429, "This game is saving too often. Wait a moment and try again.")
+    if scope == "player" and player.pk is None and not ratelimit.hit("store-guest", address, *NEW_GUESTS_PER_ADDRESS):
+        # A guest's first save creates their row. One address cannot mint them without end.
+        return _error(429, "Too many new players are saving from this network. Try again later.")
+    size = len(request.body)
     owner = _saved(player) if scope == "player" else None
     entries = _entries(request, owner or player, scope)
+    scope_limit = settings.STORE_PLAYER_BYTES if scope == "player" else settings.STORE_SHARED_BYTES
     try:
         with transaction.atomic():
             entry = entries.select_for_update().filter(key=key).first()
+            growth = size - (entry.size if entry else 0)
+            if growth > 0:
+                # Shrinking or replacing a value always works, so a full store can be tidied.
+                used = entries.aggregate(total=Sum("size"))["total"] or 0
+                if used + growth > scope_limit:
+                    return _error(413, f"This store is full ({scope_limit} bytes). Remove or shrink saved values.")
+                if not _game_has_room(project, growth):
+                    return _error(413, "This game has used its save storage. Ask its creator to remove old data.")
             if entry is None:
                 if entries.count() >= MAX_KEYS[scope]:
                     return _error(409, f"This store is full ({MAX_KEYS[scope]} keys).")
                 entry = StoreEntry(project=project, environment=environment, player=owner, key=key)
-            entry.value = body["value"]
+            entry.value, entry.size = body["value"], size
             entry.save()
     except IntegrityError:
         # Two first writes to the same key raced; the other one created it.
-        entries.filter(key=key).update(value=body["value"])
+        entries.filter(key=key).update(value=body["value"], size=size)
     return JsonResponse({"found": True, "value": body["value"]})
+
+
+def _game_has_room(project, growth):
+    """Whether one game's saves, across every player and both environments, stay within its allowance.
+
+    The total is refreshed at most every half minute, so it can lag slightly behind the newest writes.
+    """
+    from projects.publishing import database_has_room
+    if not database_has_room():
+        return False
+    key = f"store-bytes-{project.pk}"
+    used = cache.get(key)
+    if used is None:
+        used = StoreEntry.objects.filter(project=project).aggregate(total=Sum("size"))["total"] or 0
+        cache.set(key, used, 30)
+    if used + growth > settings.STORE_GAME_BYTES:
+        return False
+    cache.set(key, used + growth, 30)
+    return True
 
 
 @as_player

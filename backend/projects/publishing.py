@@ -34,11 +34,34 @@ def consume(owner_id, field, limit):
         usage.save(update_fields=[field])
 
 
+def database_has_room():
+    """Whether the shared database is below the share of its disk kept for uploads.
+
+    Game files, history and saves all live in one database. When DATABASE_STORAGE_BYTES
+    gives the size of its disk, new uploads stop at 80% so sign-in, play and moderation
+    keep working while the operator makes room. The size is read at most once a minute.
+    """
+    limit = settings.DATABASE_STORAGE_BYTES
+    if not limit:
+        return True
+    from django.core.cache import cache
+    used = cache.get("database-bytes")
+    if used is None:
+        from django.db import connection
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_database_size(current_database())")
+            used = cursor.fetchone()[0]
+        cache.set("database-bytes", used, 60)
+    return used < limit * 0.8
+
+
 def check_storage(owner_id, additional=0):
     from gitstore.models import GitObject
     from .models import Asset
     from serving.models import SealedAsset
     from workspace.service import WorkspaceError
+    if not database_has_room():
+        raise WorkspaceError("The workshop's shared storage is nearly full. New uploads are paused until the operator adds room.")
     lock_owner(owner_id)
     assets = Asset.objects.filter(project__created_by_id=owner_id).aggregate(size=Sum("size"))["size"] or 0
     objects = GitObject.objects.filter(project__created_by_id=owner_id).aggregate(

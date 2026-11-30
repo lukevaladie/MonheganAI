@@ -40,9 +40,11 @@ room.leave()
 
 ## How it behaves
 
-- **Players.** Someone who opens a game from the platform while signed in
-  arrives as their account. Anyone else is a guest, remembered by that
-  browser for that game.
+- **Players.** A member who opens a game from its workspace, and anyone
+  playing a private game, arrives as their account. Everyone else, including
+  a signed-in person who presses Play in the arcade, is a guest remembered by
+  that browser for that game. A game learns a player ID and display name,
+  never an email address.
 - **Environments.** Drafts and checkpoints read and write test data. The
   published game reads and writes live data. A game cannot choose: the
   platform decides from the address it was loaded from.

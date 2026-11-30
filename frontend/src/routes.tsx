@@ -47,6 +47,7 @@ export function AppRoutes() {
         <Route path="games/:slug" element={<Private><GamePage /></Private>} />
         <Route path="publisher-terms" element={<Publishing />} />
         <Route path="privacy" element={<Publishing privacy />} />
+        <Route path="terms" element={<Publishing terms />} />
         <Route path="report" element={<Report />} />
         <Route path="getting-started" element={<GettingStarted />} />
         <Route path="connect" element={<Connect />} />

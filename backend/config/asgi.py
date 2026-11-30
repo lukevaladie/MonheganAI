@@ -34,10 +34,16 @@ else:
 router = ProtocolTypeRouter(protocols)
 
 
-# Daphne buffers a request's whole body before Django sees it, so the cap has
-# to be applied here, as the bytes arrive.
+# Daphne buffers a request's whole body before the application sees it, so the
+# cap is enforced twice: config.body_cap stops reading at the limit while the
+# bytes arrive, and the wrapper below covers servers that stream the body.
 MB = 1024 * 1024
-BODY_LIMITS = [("/api/html-upload", 3 * MB), ("/git/", 52 * MB), ("/api/asset-uploads/", 26 * MB), ("/mcp", 8 * MB)]
+KB = 1024
+BODY_LIMITS = [("/api/html-upload", 3 * MB), ("/git/", 52 * MB), ("/api/asset-uploads/", 26 * MB), ("/mcp", 8 * MB),
+               # Agent sign-in is anonymous and only ever sends a few short fields.
+               ("/register", 16 * KB), ("/token", 16 * KB), ("/revoke", 16 * KB), ("/authorize", 16 * KB),
+               # A game's saves are at most 64 KB of JSON; nothing else it posts is larger.
+               ("/_platform/", 128 * KB)]
 DEFAULT_BODY_LIMIT = 1 * MB
 
 
@@ -47,6 +53,11 @@ class BodyTooLarge(Exception):
 
 def body_limit(path):
     return next((limit for prefix, limit in BODY_LIMITS if path.startswith(prefix)), DEFAULT_BODY_LIMIT)
+
+
+from . import body_cap  # noqa: E402
+
+body_cap.install(body_limit)
 
 
 async def refuse_large_body(send):
@@ -59,9 +70,30 @@ async def healthz(send):
     await send({"type": "http.response.body", "body": b"ok"})
 
 
+# Anonymous agent sign-in requests allowed per visitor address: (requests, seconds).
+AGENT_SIGN_IN_LIMITS = {"/register": (20, 3600), "/authorize": (120, 3600)}
+
+
+async def too_many(send):
+    await send({"type": "http.response.start", "status": 429,
+                "headers": [(b"content-type", b"application/json"), (b"retry-after", b"600")]})
+    await send({"type": "http.response.body",
+                "body": b'{"error":"temporarily_unavailable","error_description":"Too many requests. Try again later."}'})
+
+
 async def route(scope, receive, send):
     path = scope["path"].rstrip("/") if scope["type"] == "http" else ""
     if mcp_app is not None and path in mcp_app.paths:
+        limit = AGENT_SIGN_IN_LIMITS.get(path)
+        if limit:
+            from asgiref.sync import sync_to_async
+
+            from . import ratelimit
+            allowed = await sync_to_async(ratelimit.hit, thread_sensitive=False)(
+                "agent" + path, ratelimit.scope_address(scope), *limit)
+            if not allowed:
+                await too_many(send)
+                return
         scope = dict(scope, path=path, raw_path=path.encode())
         await mcp_app(scope, receive, send)
     else:

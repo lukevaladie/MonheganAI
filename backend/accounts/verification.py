@@ -10,6 +10,8 @@ from config.api_auth import ResetThrottle
 from .mail import send_message
 
 TERMS_VERSION = "1"
+# The site terms at /terms, which everyone with an account agrees to. Raise it when their meaning changes.
+ACCOUNT_TERMS_VERSION = "1"
 SALT = "publisher-email-v1"
 
 

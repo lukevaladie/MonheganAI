@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from gitstore.store import PostgresObjectStore
@@ -12,7 +12,10 @@ from .models import BuildReview, ScanBatch, ScanMonth
 from .review import CHECK_POLICY, build_rules, inspect_build, review_for
 
 JOB_SECONDS = 300
-PENDING = "Checking this revision. Refresh in a moment. The current release stays available."
+# The least one batch is charged, covering task start-up that this process cannot time.
+MIN_JOB_SECONDS = 45
+RESCAN_AFTER = timedelta(days=7)
+PENDING ="Checking this revision. Refresh in a moment. The current release stays available."
 
 
 @transaction.atomic
@@ -39,6 +42,7 @@ def dispatch(*, retry=False):
             start_batch(str(batch.pk))
         except DispatchRejected as exc:
             fail_batch(batch.pk, str(exc))
+            settle(batch.pk, never_ran=True)
             raise ScanIssue(str(exc)) from None
         except Exception as exc:
             # A timeout may follow a successful remote enqueue. Keep its reservation.
@@ -62,7 +66,32 @@ def run_batch(reservation_id):
             processed += 1
     finally:
         ScanBatch.objects.filter(pk=reservation_id).update(finished_at=timezone.now())
+        settle(reservation_id)
     return processed
+
+
+def settle(reservation_id, *, never_ran=False):
+    """Return the part of a batch's five-minute reservation that it did not use.
+
+    The allowance is a ceiling on paid compute, and compute is billed for the time a
+    task runs. Charging every batch the full timeout meant a month's allowance bought
+    150 batches however short they were. The charge is the time from reservation to
+    finish, which includes queueing and so errs toward overcounting, with a floor.
+    A submission the host confirmed it rejected used nothing.
+    """
+    with transaction.atomic():
+        batch = ScanBatch.objects.select_for_update().filter(
+            pk=reservation_id, finished_at__isnull=False, charged_seconds__isnull=True).first()
+        if not batch:
+            return
+        used = int((batch.finished_at - batch.created_at).total_seconds()) + 1
+        charged = 0 if never_ran else min(JOB_SECONDS, max(MIN_JOB_SECONDS, used))
+        refund = JOB_SECONDS - charged
+        if refund:
+            ScanMonth.objects.filter(month=batch.created_at.date().replace(day=1), reserved_seconds__gte=refund).update(
+                reserved_seconds=F("reserved_seconds") - refund)
+        batch.charged_seconds = charged
+        batch.save(update_fields=["charged_seconds"])
 
 
 def fail_batch(reservation_id, detail):
@@ -94,6 +123,19 @@ def ensure_review(project, store, tree, revision, *, draft=False, retry=False, p
     if has_browser and playing and review.status in {"pending", "failed"} and review.file_count and review.rules == rules:
         return review
     if review.status == "approved" and (current or has_browser and playing and review.rules == rules):
+        return review
+    # Pinned checkpoints follow the same rule. Their bytes are sealed and were approved
+    # under today's inspection policy; only the scanner's signatures have moved on. They
+    # keep serving, and are queued for a refresh once the approval is a week old, the
+    # cadence published releases use. Without this, every signature update took pinned
+    # links and embeds offline and spent inspection budget on the first visitor.
+    if (settings.SCAN_MODE != "inline" and not draft and not retry and has_browser and review.file_count
+            and review.rules == rules and review.browser_policy == CHECK_POLICY
+            and review.status in {"approved", "pending", "failed"}):
+        if review.status == "approved" and review.checked_at < timezone.now() - RESCAN_AFTER:
+            # The hourly maintenance run dispatches pending reviews, so play never waits on it.
+            BuildReview.objects.filter(pk=review.pk, status="approved").update(
+                status="pending", detail="", checked_at=timezone.now())
         return review
     if review.status == "flagged" and review.browser_policy == CHECK_POLICY and review.rules == rules and (not current_engine or review.engine == current_engine):
         raise ScanIssue(review.detail, "flagged")

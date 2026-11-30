@@ -8,18 +8,22 @@ from django.core.cache import cache
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.middleware.csrf import get_token
+from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from config import ratelimit
 from config.api_auth import PasswordThrottle, ResetThrottle, SignInThrottle
-from .mail import send_reset_link
-from .verification import TERMS_VERSION
+from .mail import send_message, send_reset_link
+from .verification import ACCOUNT_TERMS_VERSION, TERMS_VERSION
 from workspace.service import WorkspaceError
 
 from .models import AccessToken, User
 
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,29}$")
+# Failed sign-ins allowed per account, whatever address they come from: (attempts, seconds).
+ACCOUNT_FAILURES = (30, 3600)
 
 
 def _session(request):
@@ -34,6 +38,11 @@ def _session(request):
         "has_agent": connected,
         "games_domain": settings.GAMES_BASE_DOMAIN,
         "mcp_url": f"{settings.PLATFORM_ORIGIN}/mcp",
+        "operator": {"name": settings.OPERATOR_NAME, "email": settings.OPERATOR_EMAIL,
+                     "providers": settings.SERVICE_PROVIDERS,
+                     "source": settings.SOURCE_URL if settings.SOURCE_URL.startswith("https://") else ""},
+        # Staff can confirm that rate limits see each visitor's own address behind the host's proxy.
+        **({"seen_address": ratelimit.request_address(request)} if user and user.is_staff else {}),
     }
 
 
@@ -63,7 +72,10 @@ def signup(request):
     password_validation.validate_password(password, User(username=username, email=email))
     try:
         with transaction.atomic():
-            user = User.objects.create_user(username=username, email=email, password=password)
+            user = User.objects.create_user(
+                username=username, email=email, password=password,
+                # The sign-up form says that creating an account accepts the terms and privacy notice.
+                account_terms_version=ACCOUNT_TERMS_VERSION, account_terms_accepted_at=timezone.now())
     except IntegrityError:
         raise WorkspaceError("That username or email is already in use.") from None
     if invite:
@@ -76,15 +88,21 @@ def signup(request):
 @permission_classes([AllowAny])
 @throttle_classes([SignInThrottle])
 def sign_in(request):
-    identifier = str(request.data.get("username", "")).strip().lower()
+    identifier = str(request.data.get("username", "")).strip().lower()[:254]
     if "@" in identifier:
         identifier = User.objects.filter(email__iexact=identifier).values_list("username", flat=True).first() or ""
+    # Guesses spread across many addresses are still counted against the account they aim at.
+    if identifier and ratelimit.exceeded("sign-in-account", identifier, ACCOUNT_FAILURES[0]):
+        return Response({"error": "Too many sign-in attempts for this account. Wait a while or reset your password."},
+                        status=429)
     user = authenticate(
         request,
         username=identifier,
         password=str(request.data.get("password", "")),
     )
     if user is None:
+        if identifier:
+            ratelimit.hit("sign-in-account", identifier, *ACCOUNT_FAILURES)
         raise WorkspaceError("Check your sign-in details and try again.")
     login(request, user)
     return Response(_session(request))
@@ -172,6 +190,78 @@ def change_password(request):
     request.user.set_password(new)
     request.user.save()
     update_session_auth_hash(request, request.user)  # stay signed in on this browser
+    return Response(_session(request))
+
+
+@api_view(["POST"])
+@throttle_classes([PasswordThrottle])
+@transaction.atomic
+def change_email(request):
+    """Move the account to a new address. Publishing pauses until the new address is verified."""
+    user = User.objects.select_for_update().get(pk=request.user.pk)
+    if not user.check_password(str(request.data.get("current", ""))):
+        raise WorkspaceError("That is not your current password.")
+    email = str(request.data.get("email") or "").strip().lower()
+    validate_email(email)
+    if len(email) > 254:
+        raise WorkspaceError("Enter an email address of 254 characters or fewer.")
+    previous = user.email
+    if email == previous:
+        raise WorkspaceError("That is already your email address.")
+    user.email = email
+    try:
+        with transaction.atomic():
+            user.save(update_fields=["email"])
+    except IntegrityError:
+        raise WorkspaceError("Choose another email address.") from None
+    if previous:
+        # Tell the old address, so a change the owner did not make does not go unnoticed.
+        send_message(previous, "Your MonheganAI email address was changed",
+                     f"The email address for the account {user.username} was changed to {email}. "
+                     "If you did not do this, reset your password with this address before the new one is "
+                     "verified, or contact the operator.")
+    request.user.email = email
+    return Response(_session(request))
+
+
+@api_view(["POST"])
+@throttle_classes([PasswordThrottle])
+@transaction.atomic
+def close_account(request):
+    """Close the account and remove what identifies its holder.
+
+    The row itself stays, renamed, so games other people still own keep a creator to
+    account storage against and history keeps an author. Nothing can sign in to it.
+    """
+    from gamedata.models import Player
+    from projects.models import Invite, Membership, Project, Role
+    from workspace.models import Draft, Proposal
+
+    user = User.objects.select_for_update().get(pk=request.user.pk)
+    if not user.check_password(str(request.data.get("current", ""))):
+        raise WorkspaceError("That is not your current password.")
+    if user.is_staff or user.is_superuser:
+        raise WorkspaceError("Ask another administrator to remove this account's staff access first.")
+    owned = Project.objects.filter(memberships__user=user, memberships__role=Role.OWNER)
+    alone = [game.name for game in owned
+             if not game.memberships.filter(role=Role.OWNER).exclude(user=user).exists()]
+    if alone:
+        raise WorkspaceError("Delete these games or make someone else an owner first: " + ", ".join(sorted(alone)[:20]) + ".")
+    user.access_tokens.all().delete()
+    user.oauth_grants.all().delete()
+    Player.objects.filter(user=user).delete()           # saves kept under the account, in every game
+    Draft.objects.filter(user=user).delete()
+    Proposal.objects.filter(author=user, accepted_sha="").delete()
+    Invite.objects.filter(created_by=user, used_at__isnull=True).delete()
+    Membership.objects.filter(user=user).delete()       # also ends private-play grants
+    user.username = f"closed.{user.pk}"                 # a name sign-up can never produce
+    user.email = user.verified_email = user.first_name = user.last_name = ""
+    user.terms_version = user.account_terms_version = ""
+    user.terms_accepted_at = user.account_terms_accepted_at = None
+    user.is_active = False
+    user.set_unusable_password()
+    user.save()
+    logout(request)
     return Response(_session(request))
 
 

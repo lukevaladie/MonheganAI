@@ -61,6 +61,21 @@ if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    # Both services are HTTPS-only. Subdomains and preload stay off unless the operator opts in.
+    SECURE_HSTS_SECONDS = int(os.environ.get("HSTS_SECONDS", str(365 * 24 * 3600)))
+
+# A header the hosting edge overwrites with the visitor's address, such as cf-connecting-ip.
+# Rate limits count by it. Unset, they read X-Forwarded-For using NUM_PROXIES below.
+CLIENT_ADDRESS_HEADER = os.environ.get("CLIENT_ADDRESS_HEADER", "").strip().lower()
+
+# Who runs this installation, shown on the terms and privacy pages and in security.txt.
+OPERATOR_NAME = os.environ.get("OPERATOR_NAME", "").strip()
+OPERATOR_EMAIL = os.environ.get("OPERATOR_EMAIL", "").strip()
+# The companies that host this installation and handle its files and mail, listed on the privacy page.
+SERVICE_PROVIDERS = os.environ.get("SERVICE_PROVIDERS", "").strip()
+# Where visitors can get the source of the workshop they are using. The platform license asks anyone
+# running a modified copy for other people to offer it. Shown in the footer when set.
+SOURCE_URL = os.environ.get("SOURCE_URL", "").strip()
 
 INSTALLED_APPS = [
     "daphne",
@@ -85,9 +100,11 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "config.security.AdminSignInLimit",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -152,6 +169,14 @@ else:
         "default": {"BACKEND": "channels.layers.InMemoryChannelLayer", "CONFIG": {"capacity": 1000, "expiry": 10}},
     }
 
+# Rate limits, inspection locks and short-lived totals. Redis shares them across
+# processes; one process can keep them in memory, with room for many addresses.
+if REDIS_URL:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": REDIS_URL}}
+else:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                          "OPTIONS": {"MAX_ENTRIES": 100_000}}}
+
 # Cloudflare R2, through its S3-compatible API.
 R2_ACCOUNT_ID = os.environ.get("R2_ACCOUNT_ID", "")
 R2_ACCESS_KEY_ID = os.environ.get("R2_ACCESS_KEY_ID", "")
@@ -173,12 +198,44 @@ PUBLISHER_STORAGE_BYTES = int(os.environ.get("PUBLISHER_STORAGE_BYTES", 256 * 10
 PUBLISHER_DAILY_UPLOADS = int(os.environ.get("PUBLISHER_DAILY_UPLOADS", 250))
 PUBLISHER_DAILY_SCANS = int(os.environ.get("PUBLISHER_DAILY_SCANS", 100))
 PUBLISHER_ROOMS = int(os.environ.get("PUBLISHER_ROOMS", 12))
+# The most new inspections one publisher may start in a calendar month, so a single
+# account cannot spend the whole installation's inspection budget.
+PUBLISHER_MONTHLY_SCANS = int(os.environ.get("PUBLISHER_MONTHLY_SCANS", 600))
+# The size of the database's disk in bytes. When set, uploads pause at 80% of it. 0 turns the guard off.
+DATABASE_STORAGE_BYTES = int(os.environ.get("DATABASE_STORAGE_BYTES", 0))
+# What games may save through the SDK. Guests need no account, so every level is bounded.
+STORE_PLAYER_BYTES = int(os.environ.get("STORE_PLAYER_BYTES", 1024 * 1024))        # one player's saves in one game
+STORE_SHARED_BYTES = int(os.environ.get("STORE_SHARED_BYTES", 8 * 1024 * 1024))    # a game's shared values
+STORE_GAME_BYTES = int(os.environ.get("STORE_GAME_BYTES", 64 * 1024 * 1024))       # everything one game has saved
 MODERATION_EMAIL = os.environ.get("MODERATION_EMAIL", "")
 BROWSER_CHECK_MODE = os.environ.get("BROWSER_CHECK_MODE", "development" if DEBUG else "render")
 if not DEBUG and BROWSER_CHECK_MODE == "development":
     raise ValueError("Production requires an isolated browser inspector.")
 BROWSER_DOCKER_IMAGE = os.environ.get("BROWSER_DOCKER_IMAGE", "monhegan-inspector:1")
 BROWSER_MONTHLY_SECONDS = int(os.environ.get("BROWSER_MONTHLY_SECONDS", 45000))
+
+# What the platform's own pages may load. Game code runs on the games domain under
+# its own policy (serving.policy); here it may only appear inside a frame.
+_scheme = urlsplit(PLATFORM_ORIGIN).scheme
+_games_port = f":{GAMES_PORT}" if GAMES_PORT else ""
+GAME_ORIGINS = ([f"{_scheme}://*.{GAMES_BASE_DOMAIN}{_games_port}"] if GAMES_BASE_DOMAIN else []) + (
+    [f"{_scheme}://{SINGLE_GAME_HOST}{_games_port}"] if SINGLE_GAME_HOST else [])
+SECURE_CSP = {
+    "default-src": ["'self'"],
+    "script-src": ["'self'"],
+    "style-src": ["'self'", "'unsafe-inline'"],
+    "img-src": ["'self'", "data:", "blob:", *GAME_ORIGINS],
+    "font-src": ["'self'"],
+    # Asset uploads go straight to private storage with a signed address.
+    "connect-src": ["'self'", *([R2_ENDPOINT_URL, R2_ENDPOINT_URL.replace("https://", "https://*.", 1)]
+                                if R2_ENDPOINT_URL else [])],
+    "frame-src": GAME_ORIGINS or ["'none'"],
+    "frame-ancestors": ["'none'"],
+    "base-uri": ["'self'"],
+    "form-action": ["'self'"],
+    "object-src": ["'none'"],
+}
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True
@@ -191,6 +248,16 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
 if FRONTEND_DIST.is_dir():
     WHITENOISE_ROOT = FRONTEND_DIST
+
+
+def WHITENOISE_ADD_HEADERS_FUNCTION(headers, path, url):
+    """WhiteNoise answers before the middleware that protects pages, so built HTML gets the same headers."""
+    if path.endswith((".html", ".htm")):
+        from django.utils.csp import build_policy
+
+        headers["Content-Security-Policy"] = build_policy(SECURE_CSP)
+        headers["X-Frame-Options"] = "DENY"
+        headers["X-Content-Type-Options"] = "nosniff"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["config.api_auth.SessionAuth"],

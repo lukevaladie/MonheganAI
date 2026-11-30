@@ -19,12 +19,16 @@ from accounts.models import AccessToken
 from workspace import service, transfers
 from workspace.service import WorkspaceError
 
+from .packcheck import PackRefused, check_pack
 from .store import ObjectTooLarge, PostgresRepo
 
 MAX_PUSH_BYTES = 50 * 1024 * 1024
 # Git history lives in Postgres, which is the wrong place for large binaries.
 # Those go through asset uploads instead.
 MAX_OBJECT_BYTES = 5 * 1024 * 1024
+# A build is at most 2,000 files; history and folders add to that, so one push gets generous room.
+MAX_PUSH_OBJECTS = 20_000
+MAX_PUSH_EXPANDED_BYTES = 4 * MAX_PUSH_BYTES
 REALM = 'Basic realm="Git", charset="UTF-8"'
 
 
@@ -49,6 +53,33 @@ def _basic_password(request):
 
 def _plain(status, text, **headers):
     return HttpResponse(text + "\n", status=status, content_type="text/plain", headers=headers)
+
+
+def _refused_push(body, message):
+    """Tell the Git client why, in the reply format it negotiated, so the person sees the reason.
+
+    A bare HTTP error would reach them only as "RPC failed".
+    """
+    from dulwich.protocol import pkt_line
+
+    lines, at = [], 0
+    try:
+        while body[at:at + 4] != b"0000":
+            length = int(body[at:at + 4], 16)
+            if length < 4:
+                raise ValueError
+            lines.append(body[at + 4:at + length])
+            at += length
+    except ValueError:
+        return _plain(400, f"Push refused: {message}.")
+    capabilities = lines[0].split(b"\0", 1)[1].split() if lines and b"\0" in lines[0] else []
+    refs = [line.split(b"\0")[0].split(b" ", 2)[2].strip() for line in lines if line.split(b"\0")[0].count(b" ") >= 2]
+    report = pkt_line(b"unpack " + message.encode() + b"\n")
+    report += b"".join(pkt_line(b"ng " + ref + b" unpacker error\n") for ref in refs[:200]) + pkt_line(None)
+    if b"side-band-64k" in capabilities or b"side-band" in capabilities:
+        report = pkt_line(b"\x01" + report) + pkt_line(None)
+    return HttpResponse(report, content_type="application/x-git-receive-pack-result",
+                        headers={"Cache-Control": "no-cache"})
 
 
 @csrf_exempt
@@ -83,6 +114,13 @@ def git_http(request, slug, rest):
             return _plain(400, "That request body is not valid gzip.")
         if len(body) > MAX_PUSH_BYTES or inflater.unconsumed_tail:
             return _plain(413, "That push is too large.")
+    if rest == "git-receive-pack" and request.method == "POST":
+        # Measure what the pack expands to before Dulwich builds its objects in memory.
+        try:
+            check_pack(body, max_object_bytes=MAX_OBJECT_BYTES, max_objects=MAX_PUSH_OBJECTS,
+                       max_total_bytes=MAX_PUSH_EXPANDED_BYTES)
+        except PackRefused as exc:
+            return _refused_push(body, str(exc))
 
     environ = {
         "REQUEST_METHOD": request.method,
@@ -133,9 +171,11 @@ def _run_git(project, membership, writing, environ, start_response, written, sen
                 send.refresh_from_db()
         allow = transfers.push_rule(send, project, membership) if send else service.push_rule(project, membership)
         repo = PostgresRepo(
-            project.id, allow=allow, max_object_bytes=MAX_OBJECT_BYTES
+            project.id, allow=allow, max_object_bytes=MAX_OBJECT_BYTES, defer_quota=True
         )
         yielded = b"".join(HTTPGitApplication(_OneRepo(repo))(environ, start_response))
+        # Raises WorkspaceError past the storage limits, which rolls the whole push back.
+        repo.object_store.check_quota()
         service.after_push(project, membership, repo.refs.updated)
         if send and send.ref.encode() in repo.refs.updated:
             transfers.record(send, project, membership, repo.refs.updated[send.ref.encode()].decode())

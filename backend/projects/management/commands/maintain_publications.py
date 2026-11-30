@@ -55,5 +55,16 @@ class Command(BaseCommand):
                     idempotency_key=f"inspection-alert-{now.date()}")
                 if not delivered:
                     errors.append("Inspection alert delivery failed.")
+            from serving.models import ScanMonth
+            month = ScanMonth.objects.filter(month=now.date().replace(day=1)).first()
+            used = max(month.reserved_seconds / max(settings.SCAN_MONTHLY_SECONDS, 1),
+                       month.browser_seconds / max(settings.BROWSER_MONTHLY_SECONDS, 1)) if month else 0
+            if used >= 0.8:
+                # New revisions stop being inspected when either allowance runs out, so say so while there is time to act.
+                self.stdout.write(f"Inspection allowance used this month: {used:.0%}")
+                send_message(settings.MODERATION_EMAIL, "Inspection allowance is running low",
+                    f"{used:.0%} of this month's inspection compute allowance is used. New revisions cannot be "
+                    "inspected once it runs out. Raise SCAN_MONTHLY_SECONDS or BROWSER_MONTHLY_SECONDS, or wait for next month.",
+                    idempotency_key=f"inspection-allowance-{now.date()}")
         if errors:
             raise CommandError(" ".join(errors))

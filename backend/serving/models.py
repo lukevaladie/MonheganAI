@@ -60,6 +60,8 @@ class ScanBatch(models.Model):
     started_at = models.DateTimeField(null=True)
     finished_at = models.DateTimeField(null=True)
     error = models.CharField(max_length=300, blank=True)
+    # What the batch finally counted against the month, once its unused reservation was returned.
+    charged_seconds = models.PositiveIntegerField(null=True, blank=True)
 
 
 class PlayerNote(models.Model):

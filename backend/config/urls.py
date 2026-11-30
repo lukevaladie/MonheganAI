@@ -30,6 +30,20 @@ def waiting_for_game_host(request, label):
                         status=503, content_type="text/plain", headers=headers)
 
 
+def security_txt(request):
+    """Where to report a vulnerability, in the form scanners and researchers look for."""
+    if not settings.OPERATOR_EMAIL:
+        return HttpResponse("The operator of this installation has not published a security contact.\n",
+                            status=404, content_type="text/plain")
+    from datetime import timedelta
+
+    from django.utils import timezone
+    expires = (timezone.now() + timedelta(days=180)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    lines = [f"Contact: mailto:{settings.OPERATOR_EMAIL}", f"Expires: {expires}",
+             f"Canonical: {settings.PLATFORM_ORIGIN}/.well-known/security.txt", "Preferred-Languages: en"]
+    return HttpResponse("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8")
+
+
 def frontend(request):
     """Every other address belongs to the React app, which does its own routing."""
     alias = settings.RENDER_EXTERNAL_HOSTNAME
@@ -56,6 +70,8 @@ api = [
     path("password/reset", accounts_api.request_reset),
     path("password/reset/confirm", accounts_api.confirm_reset),
     path("password", accounts_api.change_password),
+    path("account/email", accounts_api.change_email),
+    path("account/close", accounts_api.close_account),
     path("agents", accounts_api.agents),
     path("agents/<int:grant_id>", accounts_api.agent),
     path("agent-requests/<str:key>", accounts_api.agent_request),
@@ -92,6 +108,7 @@ urlpatterns = [
     re_path(r"^waiting-for-game-host/(?P<label>[a-z0-9][a-z0-9-]{0,62})/$", waiting_for_game_host),
     path("play-authorize", authorize),
     path("healthz", healthz),
+    path(".well-known/security.txt", security_txt),
     path("api/inspection-wake", wake),
     path("admin/", admin.site.urls),
     *[path(f"api/{route.pattern}", route.callback) for route in api],
