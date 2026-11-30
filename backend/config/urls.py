@@ -8,6 +8,7 @@ from django.http import HttpResponse, HttpResponseRedirect
 from django.urls import path, re_path
 
 from accounts import api as accounts_api
+from arcade import operations
 from accounts.verification import verify_email
 from gitstore.views import git_http
 from serving.access import authorize
@@ -61,6 +62,15 @@ def frontend(request):
 
 
 api = [
+    path("operator/overview", operations.overview),
+    path("operator/users", operations.users),
+    path("operator/users/<int:pk>", operations.account),
+    path("operator/games", operations.games),
+    path("operator/games/<slug:slug>", operations.game),
+    path("operator/reports", operations.reports),
+    path("operator/reports/<int:pk>", operations.report),
+    path("operator/reviews", operations.reviews),
+    path("operator/reviews/<int:pk>", operations.review_action),
     path("me", accounts_api.me),
     path("report-target", playtest.report_target),
     path("publisher/verify", verify_email),

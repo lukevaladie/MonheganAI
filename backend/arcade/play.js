@@ -1,84 +1,112 @@
-// Loaded only by published HTML. IndexedDB serializes first input from simultaneous tabs.
+// Published games share play sessions across tabs on their own origin.
 (() => {
   if (window.top !== window.self) return
   const game = Number(document.currentScript.dataset.game)
   const idle = 30 * 60 * 1000
-  let dbPromise
-  let lastWrite = 0
-  let confirmed = ''
-  let pending = ''
+  const activeWindow = 30 * 1000
+  let database
+  let lastInput = 0
+  let lastSample = 0
+  let lastSent = 0
+  let currentSession = ''
+  let timer
 
   function openDatabase() {
-    if (!dbPromise) {
-      dbPromise = new Promise((resolve, reject) => {
+    if (!database) {
+      database = new Promise((resolve, reject) => {
         const req = indexedDB.open('monhegan-public-plays', 1)
         req.onupgradeneeded = () => req.result.createObjectStore('sessions')
         req.onsuccess = () => resolve(req.result)
         req.onerror = () => reject(req.error)
       })
     }
-    return dbPromise
+    return database
   }
 
-  function sessionAt(previous, now) {
-    const session = previous && now - previous.lastInput < idle ? previous.session : crypto.randomUUID()
-    return { session, lastInput: now }
+  async function update(change) {
+    try {
+      const db = await openDatabase()
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction('sessions', 'readwrite')
+        const store = tx.objectStore('sessions')
+        const read = store.get(game)
+        let next
+        read.onsuccess = () => {
+          next = change(read.result)
+          if (next) store.put(next, game)
+        }
+        tx.oncomplete = () => resolve(next)
+        tx.onabort = () => reject(tx.error)
+      })
+    } catch {
+      const key = 'monhegan-public-play:' + game
+      const next = change(JSON.parse(sessionStorage.getItem(key)))
+      if (next) sessionStorage.setItem(key, JSON.stringify(next))
+      return next
+    }
   }
 
-  async function touch(now) {
-    const db = await openDatabase()
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('sessions', 'readwrite')
-      const store = tx.objectStore('sessions')
-      const read = store.get(game)
-      let current
-      read.onsuccess = () => {
-        current = sessionAt(read.result, now)
-        store.put(current, game)
-      }
-      tx.oncomplete = () => resolve(current.session)
-      tx.onabort = () => reject(tx.error)
-    })
+  async function sample(now, input, flush = false) {
+    const start = lastSample
+    const end = Math.min(now, lastInput + activeWindow)
+    const previousSession = currentSession
+    lastSample = now
+    if (input) lastInput = now
+    try {
+      const state = await update(previous => {
+        const expired = !previous || now - previous.lastInput >= idle
+        if (!input && (expired || previous.session !== previousSession)) return null
+        const session = expired ? crypto.randomUUID() : previous.session
+        const browser = previous?.browser || crypto.randomUUID()
+        const through = previous?.through || 0
+        // Count each visible, recent-input interval once even when two tabs overlap.
+        const elapsed = !expired && start && session === previousSession ? Math.max(0, end - Math.max(start, through)) : 0
+        return { session, browser, lastInput: input ? Math.max(now, previous?.lastInput || 0) : previous.lastInput,
+          through: Math.max(through, now), activeMs: (expired ? 0 : previous.activeMs || 0) + elapsed }
+      })
+      if (!state) return
+      const first = state.session !== currentSession
+      currentSession = state.session
+      if (!first && !flush && now - lastSent < activeWindow) return
+      lastSent = now
+      const response = await fetch('/_platform/play', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit', keepalive: true,
+        body: JSON.stringify({ game, session: state.session, browser: state.browser, seconds: Math.floor(state.activeMs / 1000) }),
+      })
+      if (!response.ok) lastSent = 0
+    } catch {
+      lastSent = 0
+    }
   }
 
-  async function input(event) {
+  function stop() {
+    clearInterval(timer)
+    timer = undefined
+  }
+
+  function input(event) {
     if (!event.isTrusted || document.visibilityState !== 'visible') return
     if (event.type === 'keydown' && (event.ctrlKey || event.metaKey || event.altKey ||
         ['F5', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab', 'Escape'].includes(event.key))) return
     if (event.type === 'pointerdown' && event.button !== 0) return
     const now = Date.now()
-    // Keep writes off the hot path for games with rapid input.
-    if (now - lastWrite < 1000) return
-    lastWrite = now
-    let session
-    try {
-      session = await touch(now)
-    } catch {
-      // Some browsers restrict IndexedDB. A tab-scoped session still survives reload.
-      try {
-        const key = 'monhegan-public-play:' + game
-        const current = sessionAt(JSON.parse(sessionStorage.getItem(key)), now)
-        sessionStorage.setItem(key, JSON.stringify(current))
-        session = current.session
-      } catch {
-        return
-      }
-    }
-    if (confirmed === session || pending === session) return
-    pending = session
-    try {
-      const response = await fetch('/_platform/play', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ game, session }), keepalive: true, credentials: 'omit',
-      })
-      if (response.ok) confirmed = session
-    } catch {
-      // Further input retries with the same session id if a response was lost.
-    } finally {
-      pending = ''
-    }
+    if (now - lastInput < 1000) return
+    void sample(now, true)
+    if (!timer) timer = setInterval(() => {
+      const tick = Date.now()
+      const idleNow = tick - lastInput >= activeWindow
+      void sample(tick, false, idleNow)
+      if (idleNow) stop()
+    }, 10000)
   }
 
+  function leave() {
+    if (timer) void sample(Date.now(), false, true)
+    stop()
+    lastInput = lastSample = 0
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave() })
+  addEventListener('pagehide', leave)
   addEventListener('pointerdown', input, { capture: true, passive: true })
   addEventListener('keydown', input, { capture: true, passive: true })
 })()

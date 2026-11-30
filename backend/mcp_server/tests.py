@@ -66,11 +66,33 @@ class SignInFlowTests(SimpleTestCase):
         self.assertEqual((loaded.subject, loaded.code_challenge), (str(self.user.pk), "c" * 43))
         access = self.sync(self.provider.load_access_token)(tokens.access_token)
         self.assertEqual(access.subject, str(self.user.pk))
+        self.assertEqual(access.resource, self.oauth.workshop_resource())
         self.assertFalse(self.OAuthGrant.objects.filter(token_hash=tokens.access_token).exists())  # only hashes are kept
 
     def test_refusal_sends_an_error_back_and_issues_nothing(self):
         self.assertEqual(self.approve(allow=False)["error"], ["access_denied"])
         self.assertEqual(self.OAuthGrant.objects.count(), 0)
+
+    async def test_token_endpoint_checks_resource_and_preserves_the_request_for_the_sdk(self):
+        import json
+        from urllib.parse import urlencode
+        from channels.testing import HttpCommunicator
+        from .server import build_app
+        app = build_app()
+        for resource, rejected in (("https://other.example/mcp", True), (self.oauth.workshop_resource(), False)):
+            exchange = HttpCommunicator(app, "POST", "/token", body=urlencode({
+                "resource": resource, "grant_type": "refresh_token", "client_id": "unregistered",
+                "refresh_token": "expired",
+            }).encode(), headers=[(b"host", b"localhost"), (b"content-type", b"application/x-www-form-urlencoded")])
+            response = await exchange.get_response()
+            self.assertIn(response["status"], (400, 401))
+            self.assertEqual(json.loads(response["body"])["error"] == "invalid_target", rejected)
+
+    def test_authorization_rejects_a_different_workshop(self):
+        from mcp.server.auth.provider import AuthorizeError
+        params = self.params.model_copy(update={"resource": "https://other.example/mcp"})
+        with self.assertRaises(AuthorizeError):
+            self.sync(self.provider.authorize)(self.client_info, params)
 
     def test_a_code_works_once(self):
         from mcp.server.auth.provider import TokenError

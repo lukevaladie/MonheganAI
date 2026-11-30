@@ -1,4 +1,5 @@
 """Transactional account mail, delivered through Resend's HTTPS API."""
+import hashlib
 import json
 import logging
 from urllib.error import HTTPError, URLError
@@ -26,7 +27,10 @@ def send_message(recipient, subject, body, *, idempotency_key=None):
         "subject": subject,
         "text": body,
     }
-    request = Request("https://api.resend.com/emails", data=json.dumps(payload).encode(),
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    if idempotency_key:
+        idempotency_key = f"{idempotency_key}-{hashlib.sha256(encoded).hexdigest()}"
+    request = Request("https://api.resend.com/emails", data=encoded,
                       headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}",
                                **({"Idempotency-Key": idempotency_key} if idempotency_key else {}),
                                "Content-Type": "application/json", "User-Agent": "MonheganAI/1.0"})

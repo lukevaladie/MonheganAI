@@ -16,6 +16,20 @@ class UserModelTests(TestCase):
         user = User.objects.create_user(username="ada", password="correct horse")
         self.assertTrue(user.check_password("correct horse"))
 
+class MailTests(TestCase):
+    @override_settings(RESEND_API_KEY="test")
+    @patch("accounts.mail.urlopen")
+    def test_same_request_retries_share_a_key_and_changed_payloads_get_a_fresh_key(self, send):
+        from .mail import send_message
+        keys = []
+        for body in ("one", "one", "two"):
+            send_message("ops@example.org", "Inspections", body, idempotency_key="daily")
+            keys.append(send.call_args.args[0].get_header("Idempotency-key"))
+        self.assertTrue(keys[0])
+        self.assertEqual(keys[0], keys[1])
+        self.assertNotEqual(keys[1], keys[2])
+
+
 class PasswordResetTests(TestCase):
     def setUp(self):
         cache.clear()

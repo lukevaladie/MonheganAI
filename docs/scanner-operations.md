@@ -9,7 +9,7 @@ Choose the row for the installation you operate.
 | Installation | Blueprint and branch | Platform service | `SAFETY_WORKFLOW_TASK` |
 | --- | --- | --- | --- |
 | Your own workshop | `deploy/render.example.yaml` in your MonheganAI checkout, on the branch you deploy | `workshop-platform` | `workshop-scans/scan_batch` |
-| The live MonheganAI arcade | `render.yaml` in VibeArcade, on `codex/production-arcade` | `monheganai-arcade` | `monheganai-scans/scan_batch` |
+| The live MonheganAI arcade | `render.yaml` in VibeArcade, on `production` | `monheganai-arcade` | `monheganai-scans/scan_batch` |
 
 1. In your Render workspace, create a key with **Run workflow tasks → Run** and set it as `RENDER_API_KEY` on the platform service. The maintenance cron inherits that key. Configure the scanner’s separate sandbox credential as described below. [Render API key permissions](https://render.com/docs/api-keys#run-workflow-tasks)
 2. Sync the Blueprint. Production defaults to `SCAN_MODE=workflow`. If you renamed the workflow, set `SAFETY_WORKFLOW_TASK` on the platform and maintenance cron to `<workflow-slug>/scan_batch`. The Blueprint connects the scanner to the database and private R2 bucket and gives it its own Django secret.

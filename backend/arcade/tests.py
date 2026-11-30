@@ -33,6 +33,15 @@ class PublicArcadeTests(TestCase):
                                     content_type="application/json", HTTP_HOST=host,
                                     headers={"Origin": "http://" + host, **headers})
 
+    def test_full_storage_accepts_existing_receipts_only(self):
+        from unittest.mock import patch
+        first = str(uuid.uuid4())
+        self.assertEqual(self.record(first).status_code, 204)
+        with patch("arcade.views.database_has_room", return_value=False):
+            self.assertEqual(self.record(first).status_code, 204)
+            self.assertEqual(self.record(str(uuid.uuid4())).status_code, 503)
+        self.assertEqual(PublicPlay.objects.filter(project=self.game).count(), 1)
+
     def test_public_sessions_survive_refresh_retries_and_releases(self):
         first = str(uuid.uuid4())
         self.assertEqual(self.catalog()[0]["plays"], 0)

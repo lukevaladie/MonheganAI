@@ -144,9 +144,14 @@ def run(root, database, recovered):
     def journey(script, *args):
         subprocess.run([PYTHON, str(ROOT/"scripts"/(script+".py")), *args], cwd=ROOT, check=True, timeout=180)
     with web(platform_port, "qa_platform", platform+"/healthz"), web(games_port, "qa_games", games+"/healthz"):
-        for script in ("verify_public_arcade", "verify_collaboration", "verify_hosting"):
+        for script in ("verify_public_arcade", "verify_collaboration", "verify_collaboration", "verify_hosting"):
             journey(script)
         journey("verify_air_hockey", pinned)
+    with psycopg.connect(database) as connection:
+        deadlocks, = connection.execute(
+            "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()").fetchone()
+        if deadlocks:
+            raise RuntimeError(f"PostgreSQL detected {deadlocks} deadlock(s) during the release journeys.")
     recovery(database, recovered, root, sha)
     # Verify a restart using the recovered database and an independent asset copy.
     (root/"qa_restored.py").write_text("from qa_games import *\nASSET_ROOT=Path("+repr(str(root/"restored-assets"))+")\n", encoding="utf-8")

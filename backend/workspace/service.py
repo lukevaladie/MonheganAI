@@ -34,7 +34,7 @@ from dulwich.objects import Blob, Commit, Tree
 
 from gitstore.models import GitObject, GitRef
 from gitstore.store import EMPTY_TREE_SHA, PostgresObjectStore
-from projects.models import RESERVED_SLUGS, Invite, Membership, Project, Role, validate_slug
+from projects.models import RESERVED_SLUGS, Invite, Membership, Project, ProjectAddress, Role, validate_slug
 from serving.addresses import SHORT_SHA, checkpoint_url, draft_url, published_url
 
 from .models import Draft, Proposal
@@ -56,7 +56,7 @@ class WorkspaceError(Exception):
 
 
 def get_project(user, slug, *, lock=False):
-    projects = Project.objects.select_for_update() if lock else Project.objects
+    projects = Project.objects.select_for_update(no_key=True) if lock else Project.objects
     project = projects.filter(slug=str(slug or "").strip().lower()).first()
     membership = project.membership_for(user) if project else None
     if membership is None:
@@ -76,7 +76,7 @@ def require(membership, ability, action, *, authoring=True):
 
 def _lock(project):
     """Serialise changes to one game's history. Call inside a transaction."""
-    Project.objects.select_for_update().get(pk=project.pk)
+    Project.objects.select_for_update(no_key=True).get(pk=project.pk)
 
 
 # --- refs and commits -----------------------------------------------------
@@ -198,6 +198,10 @@ def resolve_checkpoint(project, text):
 
 def _open_draft(project, membership):
     """The member's draft, locked for this transaction, with its object store."""
+    # Draft reads can fast-forward a tree and charge storage. Use the same lock order as writers.
+    _lock(project)
+    from projects.publishing import lock_owner
+    lock_owner(project.created_by_id)
     store = PostgresObjectStore(project.id)
     draft = Draft.objects.select_for_update().filter(project=project, user=membership.user).first()
     head = _branch_head(project, membership)  # read after the lock, so it cannot be stale
@@ -1065,6 +1069,7 @@ def delete_project(user, slug):
 def remove_project_files_and_data(project):
     from projects import assets
 
+    ProjectAddress.objects.get_or_create(slug=project.slug)
     for asset in project.assets.all():
         assets.delete_snapshots(asset)
         assets.delete(asset)
@@ -1103,11 +1108,13 @@ def create_room(user, slug, checkpoint=None):
 def _free_slug(name):
     base = re.sub(r"[^a-z0-9]+", "-", slugify(name).lower())[:26].strip("-") or "game"
     slug, n = base, 1
-    while Project.objects.filter(slug=slug).exists() or slug in RESERVED_SLUGS:
+    while True:
+        if slug not in RESERVED_SLUGS and not Project.objects.filter(slug=slug).exists():
+            _, reserved = ProjectAddress.objects.get_or_create(slug=slug)
+            if reserved:
+                return slug
         n += 1
-        slug = f"{base}-{n}"
-    validate_slug(slug)
-    return slug
+        slug = f"{base[:29 - len(str(n))].rstrip('-')}-{n}"
 
 
 def git_url(project):
@@ -1265,7 +1272,7 @@ def create_project(user, name, slug=None, description="", private=False):
             validate_slug(slug)
         except ValidationError as exc:
             raise WorkspaceError(f'"{slug}" cannot be a game address. {exc.messages[0]}') from exc
-        if Project.objects.filter(slug=slug).exists():
+        if Project.objects.filter(slug=slug).exists() or not ProjectAddress.objects.get_or_create(slug=slug)[1]:
             raise WorkspaceError(f'The address "{slug}" is taken. Choose another.')
     else:
         slug = _free_slug(name)
@@ -1300,15 +1307,27 @@ def fork_project(user, slug, name):
     review = BuildReview.objects.filter(project=original, revision=sha).first()
     if review and (review.disabled or review.status == "flagged"):
         raise WorkspaceError("This revision is unavailable to remix.")
+    if (not review or not review.file_count) and settings.SCAN_MODE == "inline":
+        from serving.checks import ScanIssue
+        from serving.jobs import ensure_review
+        try:
+            review = ensure_review(original, source, tree.encode(), sha)
+        except ScanIssue as exc:
+            raise WorkspaceError(str(exc)) from exc
+    if (not review or not review.file_count or review.tree != tree or
+            set(review.asset_ids) != set(review.assets) or
+            not all(isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)
+                    for digest in review.assets.values())):
+        raise WorkspaceError("Finish the inspection for this checkpoint before remixing it.")
     created = create_project(user, name or f"{original.name} remix", private=original.private)
     game, _ = get_project(user, created["slug"])
     game.fork_credit = f"{original.name} ({original.slug}) by {original.created_by.username}, revision {sha}"
     catalog = arcade_details(game, player_mode=original.player_mode, max_players=original.max_players or 0,
                              how_to_play=original.how_to_play,
                             cover_path=original.cover_path, description=original.description, about=original.about)
-    game.runtime_version = review.runtime_version if review else original.runtime_version
-    game.service_origins = review.origins if review else original.service_origins
-    game.service_purpose = review.origin_purpose if review else original.service_purpose
+    game.runtime_version = review.runtime_version
+    game.service_origins = review.origins
+    game.service_purpose = review.origin_purpose
     game.save(update_fields=["runtime_version", "fork_credit", "service_origins", "service_purpose", *catalog])
     store = PostgresObjectStore(game.pk)
     pending = [tree.encode()]
@@ -1321,18 +1340,16 @@ def fork_project(user, slug, name):
     write_ref(game, MAIN, head)
     copied = []
     try:
-        source_assets = original.assets.all()
-        if review and review.status == "approved":
-            source_assets = source_assets.filter(public_id__in=review.assets)
-        else:
-            source_assets = source_assets.filter(withdrawn=False)
+        source_assets = list(original.assets.filter(public_id__in=review.assets))
+        if len(source_assets) != len(review.assets):
+            raise WorkspaceError("An inspected asset is missing. Restore it before remixing this checkpoint.")
         from projects.publishing import check_storage
         check_storage(user.pk, sum(asset.size for asset in source_assets))
         for asset in source_assets:
             target = Asset.objects.create(project=game, public_id=asset.public_id, name=asset.name,
                         content_type=asset.content_type, size=asset.size, uploaded_by=user)
             copied.append(target)
-            assets.copy_asset(asset, target, review.assets.get(asset.public_id, "") if review else "")
+            assets.copy_asset(asset, target, review.assets[asset.public_id])
         from serving.jobs import queue_revision
         queue_revision(game, head)
     except (OSError, ClientError, BotoCoreError, WorkspaceError) as exc:

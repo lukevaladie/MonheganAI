@@ -33,6 +33,8 @@ Owner project handoffs contain a Git bundle and an approved checkpoint's standal
 
 ## Compatibility and scale
 
+When upgrading to revocable player tokens, signed-in players can reopen a public game from its workshop project to resume their existing saves. This issues a fresh account handoff. Existing guest tokens continue to open their saves.
+
 Project creation selects the default runtime. When a checkpoint is saved or pushed, it records the project runtime, requested endpoints and asset IDs. Inspection records the exact asset digests. Hosted play, rules validation and exports resolve the checkpoint through the runtime registry. The production database migration assigns existing projects and receipts to v1.
 
 To add a breaking runtime, preserve the registered v1 files and lockfile, install dependencies for each supported line on the game host, scanner and exporter, then register the new runtime and protocol together. Run the v1 fixture, room, export and save/restore tests against the shared services. Change the new-project default after both versions pass. Provide a tested opt-in migration before moving an existing project to a new runtime. Game authors retain a reader or migration for their own saved data.

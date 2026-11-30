@@ -81,16 +81,16 @@ def save_snapshot(asset, digest, data):
         Path(copy.name).replace(path)
 
 
-def copy_asset(source, target, digest=""):
+def copy_asset(source, target, digest):
     if uses_r2():
         _client().copy_object(Bucket=settings.R2_BUCKET, Key=key(target),
-                              CopySource={"Bucket": settings.R2_BUCKET, "Key": key(source) + (".checked/" + digest if digest else "")})
+                              CopySource={"Bucket": settings.R2_BUCKET, "Key": key(source) + ".checked/" + digest})
     else:
         import shutil
         destination = local_path(target)
         destination.parent.mkdir(parents=True, exist_ok=True)
         original = local_path(source)
-        shutil.copyfile(original.parent / (".checked-" + digest) if digest else original, destination)
+        shutil.copyfile(original.parent / (".checked-" + digest), destination)
 
 
 def delete_snapshots(asset):

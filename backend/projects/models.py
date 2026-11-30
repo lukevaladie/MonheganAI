@@ -3,7 +3,9 @@ import secrets
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
 
 SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$")
 RESERVED_SLUGS = {"www", "api", "app", "admin", "static", "assets", "mcp", "git", "arcade", "platform"}
@@ -23,6 +25,11 @@ class PlayerMode(models.TextChoices):
     SOLO = "solo", "Singleplayer"
     MULTIPLAYER = "multiplayer", "Multiplayer"
     BOTH = "both", "Singleplayer + Multiplayer"
+
+
+class ProjectAddress(models.Model):
+    """A game origin stays reserved after its project is deleted."""
+    slug = models.CharField(max_length=30, primary_key=True)
 
 
 class Project(models.Model):
@@ -104,6 +111,17 @@ class Membership(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["project", "user"], name="one_membership_per_user")]
 
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        if self.pk:
+            Project.objects.select_for_update(no_key=True).get(pk=self.project_id)
+            previous = Membership.objects.filter(pk=self.pk).values("user_id", "project_id").first()
+            if previous and (self.role != Role.OWNER or previous["user_id"] != self.user_id or
+                             previous["project_id"] != self.project_id):
+                Invite.objects.filter(project_id=previous["project_id"], created_by_id=previous["user_id"],
+                                      used_at__isnull=True).delete()
+        return super().save(*args, **kwargs)
+
     @property
     def can_see_source(self):
         return self.role != Role.PLAYER
@@ -146,6 +164,11 @@ class Invite(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     used_at = models.DateTimeField(null=True, blank=True)
+
+
+@receiver(pre_delete, sender=Membership)
+def withdraw_member_invites(sender, instance, **kwargs):
+    Invite.objects.filter(project_id=instance.project_id, created_by_id=instance.user_id, used_at=None).delete()
 
 
 def _asset_id():

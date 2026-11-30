@@ -125,10 +125,17 @@ def invite_delete(request, slug, code):
 def open_invite(code, lock=False):
     invites = Invite.objects.select_related("project", "created_by")
     if lock:
+        # Membership changes and invite redemption take the project lock first.
+        project_id = Invite.objects.filter(code=code).values_list("project_id", flat=True).first()
+        Project.objects.select_for_update(no_key=True).filter(pk=project_id).first()
         invites = invites.select_for_update(of=("self",))
     invite = invites.filter(code=code, used_at__isnull=True).first()
     if invite is None:
         raise WorkspaceError("This invite has been used or withdrawn. Ask for a new one.")
+    issuer = invite.project.membership_for(invite.created_by)
+    if issuer is None or not issuer.can_manage:
+        raise WorkspaceError("This invite was withdrawn. Ask a current owner for a new one.")
+    service.require(issuer, "can_manage", "invite people")
     return invite
 
 

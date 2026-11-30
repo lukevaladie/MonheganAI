@@ -112,6 +112,22 @@ class ProjectApiTests(ApiTestCase):
         self.assertEqual(self.send(stranger.post, stranger, "/api/signup", {**data, "username": "later", "email": "later@example.com"}).status_code, 400)
         self.assertFalse(User.objects.filter(username="later").exists())
 
+    def test_demotion_permanently_withdraws_existing_invites(self):
+        code = self.invite("owner")
+        member = Membership.objects.get(project__slug="racer", user__username="owner")
+        member.role = "contributor"
+        member.save()
+        member.role = "owner"
+        member.save()
+        self.assertEqual(self.client.get(f"/api/invites/{code}").status_code, 400)
+
+    def test_deleted_address_cannot_be_reassigned(self):
+        owner = User.objects.get(username="owner")
+        service.delete_project(owner, "racer")
+        with self.assertRaisesMessage(service.WorkspaceError, "taken"):
+            service.create_project(owner, "Another game", slug="racer")
+        self.assertEqual(service.create_project(owner, "Racer")["slug"], "racer-2")
+
     def test_invite_link_adds_a_member_once(self):
         code = self.invite("contributor")
         friend = self.client_for("friend")
@@ -357,6 +373,12 @@ class ForkTests(TestCase):
                 service.fork_project(remixer, "racer", "Mine")
             game.allow_forks = True
             game.save(update_fields=["allow_forks"])
+            # A scheduled rescan must still use only the original approved bytes.
+            from serving.models import BuildReview
+            project = Project.objects.get(slug="racer")
+            BuildReview.objects.filter(project=project, revision=project.published_sha).update(status="pending")
+            image.write_bytes(b"new")
+            service.create_asset_upload(owner, "racer", "new.svg", 3)
             fork = service.fork_project(remixer, "racer", "Mine")
             copy, membership = service.get_project(remixer, fork["slug"])
             self.assertEqual(membership.role, "owner")

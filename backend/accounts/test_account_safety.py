@@ -80,9 +80,15 @@ class AccountControlTests(Api):
         self.assertEqual(self.post("account/email", {"current": "correct-horse-battery", "email": "Taken@Example.com"}).status_code, 400)
         changed = self.post("account/email", {"current": "correct-horse-battery", "email": "New@Example.com"})
         self.assertEqual(changed.status_code, 200)
-        self.assertEqual(changed.json()["user"]["email"], "new@example.com")
+        self.assertEqual(changed.json()["user"]["email"], self.user.email)
+        self.assertEqual(changed.json()["user"]["pending_email"], "new@example.com")
         self.assertFalse(changed.json()["publisher_verified"])
         send.assert_called_once()  # the previous address is told
+        with patch("accounts.api.send_reset_link") as reset:
+            self.post("password/reset", {"email": "new@example.com"})
+            reset.assert_not_called()
+            self.post("password/reset", {"email": self.user.email})
+            self.assertEqual(reset.call_args.args[0], self.user.email)
 
     def test_closing_an_account_removes_what_identifies_its_holder(self):
         other = User.objects.create_user("bob", email="bob@example.com", password="another-long-password")

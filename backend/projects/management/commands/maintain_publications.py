@@ -51,7 +51,8 @@ class Command(BaseCommand):
                         f"status={review.status} published={is_live} disabled={review.disabled}"
                     )
                 delivered = send_message(settings.MODERATION_EMAIL, "Game inspections need attention",
-                    f"Review outstanding inspections at {settings.PLATFORM_ORIGIN}/admin/serving/buildreview/",
+                    f"Review outstanding inspections at {settings.PLATFORM_ORIGIN}/operator/reviews\n"
+                    f"Staff moderation link: {settings.PLATFORM_ORIGIN}/admin/serving/buildreview/",
                     idempotency_key=f"inspection-alert-{now.date()}")
                 if not delivered:
                     errors.append("Inspection alert delivery failed.")
@@ -62,9 +63,11 @@ class Command(BaseCommand):
             if used >= 0.8:
                 # New revisions stop being inspected when either allowance runs out, so say so while there is time to act.
                 self.stdout.write(f"Inspection allowance used this month: {used:.0%}")
-                send_message(settings.MODERATION_EMAIL, "Inspection allowance is running low",
+                delivered = send_message(settings.MODERATION_EMAIL, "Inspection allowance is running low",
                     f"{used:.0%} of this month's inspection compute allowance is used. New revisions cannot be "
                     "inspected once it runs out. Raise SCAN_MONTHLY_SECONDS or BROWSER_MONTHLY_SECONDS, or wait for next month.",
                     idempotency_key=f"inspection-allowance-{now.date()}")
+                if not delivered:
+                    errors.append("Inspection allowance notification delivery failed.")
         if errors:
             raise CommandError(" ".join(errors))

@@ -10,10 +10,12 @@ TOKEN_PREFIX = "mgn_"
 
 class User(AbstractUser):
     email = models.EmailField()
+    pending_email = models.EmailField(blank=True, db_default="")
     verified_email = models.EmailField(blank=True, db_default="")
     terms_version = models.CharField(max_length=32, blank=True, db_default="")
     terms_accepted_at = models.DateTimeField(null=True, blank=True)
     publishing_suspended = models.BooleanField(default=False, db_default=False)
+    session_generation = models.PositiveIntegerField(default=0, db_default=0, editable=False)
     # The site terms shown beside the sign-up button, recorded when the account is created.
     account_terms_version = models.CharField(max_length=32, blank=True, db_default="")
     account_terms_accepted_at = models.DateTimeField(null=True, blank=True)
@@ -23,6 +25,15 @@ class User(AbstractUser):
             models.UniqueConstraint(models.functions.Lower("email"), condition=~models.Q(email=""),
                                     name="unique_account_email_ci")
         ]
+
+    @property
+    def platform_admin(self):
+        return self.is_active and self.is_staff and self.is_superuser
+
+    def _get_session_auth_hash(self, secret=None):
+        digest = super()._get_session_auth_hash(secret)
+        # Keep existing logins valid until the operator explicitly ends access.
+        return f"{self.session_generation}.{digest}" if self.session_generation else digest
 
 
 def _hash(raw):

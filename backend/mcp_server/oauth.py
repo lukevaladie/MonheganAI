@@ -18,6 +18,7 @@ from django.utils import timezone
 from mcp.server.auth.provider import (
     AccessToken,
     AuthorizationCode,
+    AuthorizeError,
     AuthorizationParams,
     RefreshToken,
     RegistrationError,
@@ -46,6 +47,10 @@ UNSAFE_SCHEMES = {"javascript", "data", "vbscript", "file", "blob", "about", "vi
 # Control characters, spaces and backslashes, which browsers normalise in surprising ways.
 UNSAFE_CHARACTERS = re.compile(r"[\x00-\x20\\]")
 LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+
+
+def workshop_resource():
+    return f"{settings.PLATFORM_ORIGIN}/mcp"
 
 
 def safe_redirect_uri(value):
@@ -93,8 +98,9 @@ def _find(kind, raw, client_id=None):
 
 
 def _token_pair(client, user_id, scopes):
-    access, grant = _issue(OAuthGrant.Kind.ACCESS, client, user_id, scopes, ACCESS_LIFETIME)
-    refresh, _ = _issue(OAuthGrant.Kind.REFRESH, client, user_id, scopes, REFRESH_LIFETIME, family=grant.family)
+    audience = {"resource": workshop_resource()}
+    access, grant = _issue(OAuthGrant.Kind.ACCESS, client, user_id, scopes, ACCESS_LIFETIME, data=audience)
+    refresh, _ = _issue(OAuthGrant.Kind.REFRESH, client, user_id, scopes, REFRESH_LIFETIME, family=grant.family, data=audience)
     return OAuthToken(
         access_token=access,
         token_type="Bearer",
@@ -123,6 +129,8 @@ def answer_request(key, user, allow):
     if not safe_redirect_uri(params["redirect_uri"]):
         # Refuses clients registered before return addresses were checked.
         return None
+    if params.get("resource") != workshop_resource():
+        return construct_redirect_uri(params["redirect_uri"], error="invalid_target", state=params["state"])
     if not allow:
         return construct_redirect_uri(params["redirect_uri"], error="access_denied", state=params["state"])
     code, _ = _issue(OAuthGrant.Kind.CODE, request.client, user.pk, params["scopes"], CODE_LIFETIME, data=params)
@@ -165,6 +173,8 @@ class Provider:
 
     @sync_to_async
     def authorize(self, client, params: AuthorizationParams):
+        if params.resource is not None and str(params.resource) != workshop_resource():
+            raise AuthorizeError("invalid_target", "Choose the workshop MCP resource.")
         OAuthRequest.objects.filter(created_at__lt=timezone.now() - REQUEST_LIFETIME).delete()
         request = OAuthRequest.objects.create(
             client=OAuthClient.objects.get(client_id=client.client_id),
@@ -174,7 +184,7 @@ class Provider:
                 "code_challenge": params.code_challenge,
                 "redirect_uri": str(params.redirect_uri),
                 "redirect_uri_provided_explicitly": params.redirect_uri_provided_explicitly,
-                "resource": params.resource,
+                "resource": workshop_resource(),
             },
         )
         return f"{settings.PLATFORM_ORIGIN}/authorize-agent?request={request.key}"
@@ -182,7 +192,7 @@ class Provider:
     @sync_to_async
     def load_authorization_code(self, client, authorization_code):
         grant = _find(OAuthGrant.Kind.CODE, authorization_code, client.client_id)
-        if grant is None:
+        if grant is None or grant.data.get("resource") != workshop_resource():
             return None
         return AuthorizationCode(
             code=authorization_code,
@@ -201,14 +211,14 @@ class Provider:
     def exchange_authorization_code(self, client, authorization_code):
         grant = _find(OAuthGrant.Kind.CODE, authorization_code.code, client.client_id)
         # Deleting is the test: of two requests with the same code, only one finds a row to delete.
-        if grant is None or not OAuthGrant.objects.filter(pk=grant.pk).delete()[0]:
+        if grant is None or grant.data.get("resource") != workshop_resource() or not OAuthGrant.objects.filter(pk=grant.pk).delete()[0]:
             raise TokenError("invalid_grant", "That code has been used or has expired.")
         return _token_pair(grant.client, grant.user_id, grant.scopes)
 
     @sync_to_async
     def load_refresh_token(self, client, refresh_token):
         grant = _find(OAuthGrant.Kind.REFRESH, refresh_token, client.client_id)
-        if grant is None:
+        if grant is None or grant.data.get("resource") != workshop_resource():
             return None
         return RefreshToken(
             token=refresh_token, client_id=client.client_id, scopes=grant.scopes,
@@ -219,7 +229,7 @@ class Provider:
     @transaction.atomic
     def exchange_refresh_token(self, client, refresh_token, scopes):
         grant = _find(OAuthGrant.Kind.REFRESH, refresh_token.token, client.client_id)
-        if grant is None or not OAuthGrant.objects.filter(family=grant.family).delete()[0]:
+        if grant is None or grant.data.get("resource") != workshop_resource() or not OAuthGrant.objects.filter(family=grant.family).delete()[0]:
             raise TokenError("invalid_grant", "That refresh token has been used or has expired.")
         return _token_pair(grant.client, grant.user_id, [s for s in scopes if s in grant.scopes] or grant.scopes)
 
@@ -230,12 +240,12 @@ class Provider:
             user = PersonalToken.authenticate(token)
             if user is None:
                 return None
-            return AccessToken(token=token, client_id=f"user-{user.pk}", scopes=[SCOPE], subject=str(user.pk))
+            return AccessToken(token=token, client_id=f"user-{user.pk}", scopes=[SCOPE], subject=str(user.pk), resource=workshop_resource())
         grant = _find(OAuthGrant.Kind.ACCESS, token)
-        if grant is None or not grant.user.is_active:
+        if grant is None or not grant.user.is_active or grant.data.get("resource") != workshop_resource():
             return None
         return AccessToken(
-            token=token, client_id=grant.client.client_id, scopes=grant.scopes,
+            token=token, client_id=grant.client.client_id, scopes=grant.scopes, resource=grant.data["resource"],
             expires_at=int(grant.expires_at.timestamp()), subject=str(grant.user_id),
         )
 

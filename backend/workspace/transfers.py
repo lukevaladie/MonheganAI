@@ -3,9 +3,8 @@ import secrets
 from uuid import UUID
 
 from django.core import signing
-from django.db import transaction
+from django.db import connection, transaction
 
-from accounts.models import User
 from gitstore.store import PostgresObjectStore
 from serving.addresses import checkpoint_url
 from . import service
@@ -28,7 +27,9 @@ def prepare(user, request_id, project="", new_name="", title="Local game update"
     project, new_name = project.strip(), new_name.strip()[:80]
     if bool(project) == bool(new_name):
         raise service.WorkspaceError("Choose an existing game or give the new game a name.")
-    User.objects.select_for_update(no_key=True).get(pk=user.pk)
+    # Serialize retries of this send without locking the account ahead of the project.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"transfer:{user.pk}:{key}"])
     send = GameTransfer.objects.filter(user=user, request_id=key).select_related("project").first()
     if send:
         if new_name != send.new_name or (project and project != send.project.slug):
@@ -54,16 +55,17 @@ def prepare(user, request_id, project="", new_name="", title="Local game update"
     if current != send.previous or (not current and service.read_ref(game, service.MAIN) != send.base):
         raise service.WorkspaceError("Another version arrived. Compare it with your local changes and start a new send.")
     return {"project": game.slug, "request_id": str(key), "git_url": service.git_url(game), "ref": send.ref,
-            "base": send.base, "git_username": "transfer", "git_password": signing.dumps(send.pk, salt=SALT),
+            "base": send.base, "git_username": "transfer", "git_password": signing.dumps([send.pk, user.session_generation], salt=SALT),
             "expires_in_seconds": LIFETIME}
 
 
 def authenticate(password, slug):
     try:
-        pk = signing.loads(password, salt=SALT, max_age=LIFETIME)
-    except signing.BadSignature:
+        pk, generation = signing.loads(password, salt=SALT, max_age=LIFETIME)
+    except (signing.BadSignature, TypeError, ValueError):
         return None
-    return GameTransfer.objects.select_related("user").filter(pk=pk, project__slug=slug, user__is_active=True).first()
+    return GameTransfer.objects.select_related("user").filter(pk=pk, project__slug=slug, user__is_active=True,
+        user__session_generation=generation).first()
 
 
 def push_rule(send, game, member):

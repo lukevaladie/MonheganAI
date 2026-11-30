@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api } from './api.ts'
 
 interface SessionData {
-  user: { username: string; email: string; is_staff: boolean } | null
+  platform_admin?: boolean
+  user: { username: string; email: string; pending_email?: string; is_staff: boolean } | null
   /** Whether this person has ever connected an agent, by token or by signing in from one. */
   publisher_verified?: boolean
   has_agent: boolean

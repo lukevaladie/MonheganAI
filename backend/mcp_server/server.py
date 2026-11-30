@@ -24,7 +24,7 @@ from accounts.models import User
 from workspace import service
 from workspace.service import WorkspaceError
 
-from .oauth import SCOPE, Provider
+from .oauth import SCOPE, Provider, workshop_resource
 
 INSTRUCTIONS = """\
 Before choosing a stack or writing a new game, call get_game_requirements.
@@ -110,9 +110,8 @@ server = MCPServer(
     auth_server_provider=Provider(),
     auth=AuthSettings(
         issuer_url=settings.PLATFORM_ORIGIN,
-        resource_server_url=f"{settings.PLATFORM_ORIGIN}/mcp",
-        # A personal token is not bound to a resource, so tokens are checked by lookup alone.
-        validate_token_resource=False,
+        resource_server_url=workshop_resource(),
+        validate_token_resource=True,
         client_registration_options=ClientRegistrationOptions(enabled=True, valid_scopes=[SCOPE], default_scopes=[SCOPE]),
         revocation_options=RevocationOptions(enabled=True),
     ),
@@ -635,7 +634,9 @@ def build_app():
 
     Stateless, so any process can serve any request.
     """
-    return server.streamable_http_app(
+    from starlette.middleware.base import BaseHTTPMiddleware
+
+    app = server.streamable_http_app(
         streamable_http_path="/mcp",
         json_response=True,
         stateless_http=True,
@@ -645,3 +646,18 @@ def build_app():
             allowed_origins=[settings.PLATFORM_ORIGIN],
         ),
     )
+    app.add_middleware(BaseHTTPMiddleware, dispatch=check_token_resource)
+    return app
+
+
+async def check_token_resource(request, call_next):
+    if request.url.path == "/token" and request.method == "POST":
+        from starlette.responses import JSONResponse
+        # The platform caps this body at 16 KiB. Cache it for the SDK's own grant validation.
+        await request.body()
+        async with request.form() as form:
+            resources = form.getlist("resource")
+        if resources and resources != [workshop_resource()]:
+            return JSONResponse({"error": "invalid_target"}, status_code=400,
+                                headers={"Cache-Control": "no-store"})
+    return await call_next(request)

@@ -1,5 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 import type { ReactNode } from 'react'
+import { lazy, Suspense } from 'react'
+import { Loading } from './components/Loading.tsx'
 import { Layout } from './components/Layout.tsx'
 import { useSession } from './lib/session.tsx'
 import { Account } from './pages/Account.tsx'
@@ -17,6 +19,13 @@ import { Publishing } from './pages/Publishing.tsx'
 import { Report } from './pages/Report.tsx'
 import { PasswordReset } from './pages/PasswordReset.tsx'
 import { SignIn } from './pages/SignIn.tsx'
+
+const Operator = lazy(() => import('./pages/operator/Operator.tsx'))
+
+function AdminPanel() {
+  const session = useSession()
+  return session.platform_admin ? <Suspense fallback={<Loading />}><Operator /></Suspense> : <NotFound />
+}
 
 /** Sends signed-out visitors to sign in, and brings them back afterwards. */
 function Private({ children }: { children: ReactNode }) {
@@ -52,6 +61,7 @@ export function AppRoutes() {
         <Route path="getting-started" element={<GettingStarted />} />
         <Route path="connect" element={<Connect />} />
         <Route path="account" element={<Private><Account /></Private>} />
+        <Route path="operator/*" element={<Private><AdminPanel /></Private>} />
         <Route path="authorize-agent" element={<Private><AuthorizeAgent /></Private>} />
         <Route path="*" element={<NotFound />} />
       </Route>

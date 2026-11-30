@@ -1,21 +1,22 @@
 import json
 
-from django.test import TestCase, override_settings
+from django.contrib.auth.tokens import default_token_generator
+from django.core import signing
+from django.test import Client, TestCase, override_settings
 
 from accounts.models import User
 from workspace import service
 from workspace.models import Draft
 
 from . import tokens
-from .models import Player
+from .models import Environment, Player, StoreEntry
 
 games = override_settings(
     ROOT_URLCONF="config.urls_games", ALLOWED_HOSTS=[".games.test"], GAMES_BASE_DOMAIN="games.test"
 )
 
 
-@games
-class GameDataTestCase(TestCase):
+class GameDataFixture:
     live = "racer.games.test"
 
     def setUp(self):
@@ -38,6 +39,11 @@ class GameDataTestCase(TestCase):
         return self.call("post", "/_platform/session", host, body=body).json()
 
 
+@games
+class GameDataTestCase(GameDataFixture, TestCase):
+    pass
+
+
 class SessionTests(GameDataTestCase):
     def test_a_new_browser_becomes_a_guest_and_stays_that_guest(self):
         first = self.session()
@@ -53,6 +59,58 @@ class SessionTests(GameDataTestCase):
         arrived = self.session(handoff=handoff)
         self.assertEqual(arrived["player"], {"id": arrived["player"]["id"], "name": "owner", "guest": False})
         self.assertEqual(self.session(handoff=handoff)["player"]["id"], arrived["player"]["id"])
+
+    def account_save(self):
+        handoff = tokens.handoff_token(self.owner, self.project, "live")
+        token = self.session(handoff=handoff)["token"]
+        self.assertEqual(self.call("put", "/_platform/store/player/score", token=token, body={"value": 17}).status_code, 200)
+        return token, handoff
+
+    def assert_player_revoked(self, token, handoff):
+        path = "/_platform/store/player/score"
+        self.assertEqual(self.call("get", path, token=token).status_code, 401)
+        self.assertEqual(self.call("put", path, token=token, body={"value": 18}).status_code, 401)
+        self.assertTrue(self.session(token=token, handoff=handoff)["player"]["guest"])
+
+    def test_password_reset_revokes_player_and_handoff_but_preserves_saves(self):
+        token, handoff = self.account_save()
+        with self.settings(ROOT_URLCONF="config.urls", ALLOWED_HOSTS=["testserver"]):
+            response = Client().post("/api/password/reset/confirm", {
+                "uid": self.owner.pk, "token": default_token_generator.make_token(self.owner),
+                "password": "fresh-player-passphrase"}, content_type="application/json")
+        self.assertEqual(response.status_code, 204)
+        self.assert_player_revoked(token, handoff)
+        self.owner.refresh_from_db()
+        fresh = self.session(handoff=tokens.handoff_token(self.owner, self.project, "live"))
+        self.assertEqual(self.call("get", "/_platform/store/player/score", token=fresh["token"]).json()["value"], 17)
+
+    def test_disabled_and_reenabled_account_cannot_reuse_player_credentials(self):
+        token, handoff = self.account_save()
+        staff = User.objects.create_superuser(username="operator")
+        client = Client()
+        client.force_login(staff)
+        for action in ("disable", "enable"):
+            with self.settings(ROOT_URLCONF="config.urls", ALLOWED_HOSTS=["testserver"]):
+                result = client.post(f"/api/operator/users/{self.owner.pk}", {"action": action},
+                                     content_type="application/json")
+            self.assertEqual(result.status_code, 200)
+            self.assert_player_revoked(token, handoff)
+
+    def test_legacy_guest_keeps_saves_and_legacy_account_requires_fresh_handoff(self):
+        token, _ = self.account_save()
+        payload = signing.loads(token, salt=tokens.PLAYER_SALT)
+        payload.pop("account", None)
+        old_token = signing.dumps(payload, salt=tokens.PLAYER_SALT)
+        old_handoff = signing.dumps({"u": self.owner.pk, "g": self.project.pk, "e": "live"}, salt=tokens.HANDOFF_SALT)
+        self.assert_player_revoked(old_token, old_handoff)
+        guest = Player.objects.create(project=self.project, name="Returning guest")
+        StoreEntry.objects.create(project=self.project, environment=Environment.LIVE, player=guest,
+                                  key="score", value=23, size=2)
+        old_guest = signing.dumps({"g": self.project.pk, "e": "live", "i": guest.public_id, "n": guest.name},
+                                  salt=tokens.PLAYER_SALT)
+        renewed = self.session(token=old_guest)
+        self.assertEqual(renewed["player"], guest.describe())
+        self.assertEqual(self.call("get", "/_platform/store/player/score", token=renewed["token"]).json()["value"], 23)
 
     def test_tokens_for_one_game_are_refused_by_another(self):
         service.create_project(self.owner, "Other", slug="other")
@@ -80,6 +138,14 @@ class SessionTests(GameDataTestCase):
     def test_odd_request_bodies_are_not_errors(self):
         self.assertTrue(self.session(token=5, handoff=["x"])["player"]["guest"])
         self.assertTrue(self.call("post", "/_platform/session", body=[1, 2]).json()["player"]["guest"])
+
+    def test_full_storage_refuses_new_guest_rows(self):
+        from unittest.mock import patch
+        token = self.session()["token"]
+        with patch("projects.publishing.database_has_room", return_value=False):
+            response = self.call("put", "/_platform/player", token=token, body={"name": "Ada"})
+            self.assertEqual(response.status_code, 413)
+        self.assertFalse(Player.objects.exists())
 
     def test_a_player_can_be_renamed(self):
         token = self.session()["token"]

@@ -40,7 +40,7 @@ def download_details(user, slug, revision, *, desktop=False, online_origin="", h
     url = f"{settings.PLATFORM_ORIGIN}/api/projects/{project.slug}/{kind}/{sha}"
     if origin:
         url += "?" + urlencode({"service": origin})
-    scope = [user.pk, project.slug, sha] + ([origin] if desktop else [])
+    scope = [user.pk, user.session_generation, project.slug, sha] + ([origin] if desktop else [])
     token = signing.dumps(scope, salt=SALT + ("-handoff" if handoff else "-desktop" if desktop else ""))
     instructions = ("Extract the entire ZIP on 64-bit Windows and launch Game.exe." if desktop else
                     "Unzip the archive and follow HOSTING.md.")
@@ -137,10 +137,10 @@ def serve_download(request, slug, revision, *, desktop, handoff=False):
     grant = request.headers.get("X-Monhegan-Export")
     if grant:
         try:
-            uid, *scope = signing.loads(grant, salt=SALT + ("-handoff" if handoff else "-desktop" if desktop else ""), max_age=300)
+            uid, generation, *scope = signing.loads(grant, salt=SALT + ("-handoff" if handoff else "-desktop" if desktop else ""), max_age=300)
             if scope != [slug, revision] + ([origin] if desktop else []):
                 raise signing.BadSignature
-            user = User.objects.get(pk=uid, is_active=True)
+            user = User.objects.get(pk=uid, is_active=True, session_generation=generation)
         except (User.DoesNotExist, signing.BadSignature, ValueError):
             return JsonResponse({"error": "Request a fresh export for this checkpoint."}, status=403)
     if not user.is_authenticated:

@@ -32,9 +32,11 @@ def _session(request):
     if user:
         connected = user.access_tokens.exists() or user.oauth_grants.exists()
     return {
-        "user": {"username": user.username, "email": user.email, "is_staff": user.is_staff} if user else None,
+        "platform_admin": bool(user and user.platform_admin),
+        "user": {"username": user.username, "email": user.email, "is_staff": user.is_staff,
+                 **({"pending_email": user.pending_email} if user.pending_email else {})} if user else None,
         # Whether an agent has ever been given a way in, for the first-run steps.
-        "publisher_verified": bool(user and user.email and user.verified_email == user.email and user.terms_version == TERMS_VERSION),
+        "publisher_verified": bool(user and not user.pending_email and user.email and user.verified_email == user.email and user.terms_version == TERMS_VERSION),
         "has_agent": connected,
         "games_domain": settings.GAMES_BASE_DOMAIN,
         "mcp_url": f"{settings.PLATFORM_ORIGIN}/mcp",
@@ -138,7 +140,9 @@ def confirm_reset(request):
     password = str(request.data.get("password") or "")
     password_validation.validate_password(password, user)
     user.set_password(password)
-    user.save(update_fields=["password"])
+    user.session_generation += 1
+    user.pending_email = ""
+    user.save(update_fields=["password", "pending_email", "session_generation"])
     user.access_tokens.all().delete()
     user.oauth_grants.all().delete()
     from projects.models import PlaySession
@@ -180,16 +184,18 @@ def token(request, token_id):
 
 @api_view(["POST"])
 @throttle_classes([PasswordThrottle])
+@transaction.atomic
 def change_password(request):
     from django.contrib.auth import update_session_auth_hash
 
-    if not request.user.check_password(str(request.data.get("current", ""))):
+    user = User.objects.select_for_update(no_key=True).get(pk=request.user.pk)
+    if not user.check_password(str(request.data.get("current", ""))):
         raise WorkspaceError("That is not your current password.")
     new = str(request.data.get("new", ""))
-    password_validation.validate_password(new, request.user)
-    request.user.set_password(new)
-    request.user.save()
-    update_session_auth_hash(request, request.user)  # stay signed in on this browser
+    password_validation.validate_password(new, user)
+    user.set_password(new)
+    user.save(update_fields=["password"])
+    update_session_auth_hash(request, user)  # stay signed in on this browser
     return Response(_session(request))
 
 
@@ -208,19 +214,16 @@ def change_email(request):
     previous = user.email
     if email == previous:
         raise WorkspaceError("That is already your email address.")
-    user.email = email
-    try:
-        with transaction.atomic():
-            user.save(update_fields=["email"])
-    except IntegrityError:
-        raise WorkspaceError("Choose another email address.") from None
+    if User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+        raise WorkspaceError("Choose another email address.")
+    user.pending_email = email
+    user.save(update_fields=["pending_email"])
     if previous:
-        # Tell the old address, so a change the owner did not make does not go unnoticed.
-        send_message(previous, "Your MonheganAI email address was changed",
-                     f"The email address for the account {user.username} was changed to {email}. "
-                     "If you did not do this, reset your password with this address before the new one is "
-                     "verified, or contact the operator.")
-    request.user.email = email
+        send_message(previous, "A new MonheganAI email address was requested",
+                     f"The account {user.username} requested a change to {email}. "
+                     "Your current address still receives password resets until the new address is verified. "
+                     "If you did not request this, reset your password now to cancel the change.")
+    request.user.pending_email = email
     return Response(_session(request))
 
 
@@ -255,7 +258,7 @@ def close_account(request):
     Invite.objects.filter(created_by=user, used_at__isnull=True).delete()
     Membership.objects.filter(user=user).delete()       # also ends private-play grants
     user.username = f"closed.{user.pk}"                 # a name sign-up can never produce
-    user.email = user.verified_email = user.first_name = user.last_name = ""
+    user.email = user.verified_email = user.pending_email = user.first_name = user.last_name = ""
     user.terms_version = user.account_terms_version = ""
     user.terms_accepted_at = user.account_terms_accepted_at = None
     user.is_active = False

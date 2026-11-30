@@ -116,6 +116,15 @@ class GitOverHttpTests(LiveServerTestCase):
         with self.assertRaises(service.WorkspaceError):
             transfers.finish(self.friend, "racer", key, "f" * 40)
 
+    def test_revoking_access_ends_an_outstanding_transfer(self):
+        from uuid import uuid4
+        from workspace import transfers
+        send = transfers.prepare(self.owner, str(uuid4()), project="racer")
+        self.assertIsNotNone(transfers.authenticate(send["git_password"], "racer"))
+        self.owner.session_generation += 1
+        self.owner.save(update_fields=["session_generation"])
+        self.assertIsNone(transfers.authenticate(send["git_password"], "racer"))
+
     def test_concurrent_change_refuses_stale_send_and_preserves_local_commit(self):
         from uuid import uuid4
         from workspace import transfers

@@ -13,12 +13,12 @@ def require_publisher(user):
     if user.publishing_suspended or not user.is_active:
         raise WorkspaceError("Publishing is suspended for this account.")
     from accounts.verification import TERMS_VERSION
-    if settings.VERIFY_PUBLISHERS and (not user.email or user.verified_email != user.email or user.terms_version != TERMS_VERSION):
+    if settings.VERIFY_PUBLISHERS and (user.pending_email or not user.email or user.verified_email != user.email or user.terms_version != TERMS_VERSION):
         raise WorkspaceError("Verify your publisher email in Account before sharing a game.")
 
 
 def lock_owner(owner_id):
-    return User.objects.select_for_update().get(pk=owner_id)
+    return User.objects.select_for_update(no_key=True).get(pk=owner_id)
 
 
 def consume(owner_id, field, limit):

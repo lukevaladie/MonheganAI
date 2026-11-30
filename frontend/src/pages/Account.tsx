@@ -52,7 +52,7 @@ export function Account() {
       setNewEmail('')
       setEmailPassword('')
       await session.refresh()
-    }, 'Email address changed. Verify it to keep publishing.')
+    }, 'New address requested. Verify it below to finish the change.')
   }
 
   const [closePassword, setClosePassword] = useState('')
@@ -76,15 +76,17 @@ export function Account() {
       </header>
 
       <section className="section"><h2>Publishing</h2>
+        {session.user?.pending_email && <p>Verify {session.user.pending_email} to finish changing your email. Your current address still handles password resets.</p>}
         {session.publisher_verified ? <p>Your publisher email is verified.</p> : <form className="form" onSubmit={verify}>
           {token ? <label><input type="checkbox" required checked={accept} onChange={e => setAccept(e.target.checked)} /> I accept the <Link to="/publisher-terms" target="_blank">publisher terms</Link>.</label> :
-            <><label htmlFor="publisher-email">Publisher email</label><input id="publisher-email" type="email" required readOnly={Boolean(session.user?.email)} value={session.user?.email || email} onChange={e => setEmail(e.target.value)} /></>}
+            <><label htmlFor="publisher-email">Publisher email</label><input id="publisher-email" type="email" required readOnly={Boolean(session.user?.email)} value={session.user?.pending_email || session.user?.email || email} onChange={e => setEmail(e.target.value)} /></>}
           <button className="button" disabled={busy}>{token ? 'Confirm email and accept terms' : 'Send verification email'}</button>
         </form>}
       </section>
       {error && <p className="notice notice--error" role="alert">{error}</p>}
       <div className="row">
-        {session.user?.is_staff && <a className="button" href="/admin/">Platform administration</a>}
+        {session.platform_admin ? <Link className="button" to="/operator">Platform administration</Link> :
+          session.user?.is_staff && <a className="button" href="/admin/">Staff moderation</a>}
         <button className="button button--quiet" onClick={signOut}>
           Sign out
         </button>

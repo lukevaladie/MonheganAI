@@ -65,6 +65,7 @@ class ScanBatch(models.Model):
 
 
 class PlayerNote(models.Model):
+    reviewed_at = models.DateTimeField(null=True, blank=True)
     notified_at = models.DateTimeField(null=True, blank=True)
     project = models.ForeignKey("projects.Project", on_delete=models.CASCADE)
     revision = models.CharField(max_length=40)

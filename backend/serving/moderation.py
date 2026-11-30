@@ -27,9 +27,10 @@ def notify_report(note_id):
     note = PlayerNote.objects.filter(pk=note_id, kind="report", notified_at__isnull=True).first()
     if not note or not settings.MODERATION_EMAIL:
         return False
-    url = f"{settings.PLATFORM_ORIGIN}/admin/serving/playernote/{note.pk}/change/"
+    url = f"{settings.PLATFORM_ORIGIN}/operator/reports/{note.pk}"
+    staff_url = f"{settings.PLATFORM_ORIGIN}/admin/serving/playernote/{note.pk}/change/"
     if send_message(settings.MODERATION_EMAIL, "Player safety report",
-                    f"A player submitted a safety report. Review it at {url}",
+                    f"A player submitted a safety report. Review it at {url}\nStaff moderation link: {staff_url}",
                     idempotency_key=f"player-report-{note.pk}"):
         PlayerNote.objects.filter(pk=note.pk).update(notified_at=timezone.now())
         return True

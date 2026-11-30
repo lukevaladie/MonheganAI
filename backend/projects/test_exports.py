@@ -88,6 +88,15 @@ class PortableGameTests(TestCase):
         Membership.objects.filter(user=self.owner, project=self.project).update(role="contributor")
         self.assertGreaterEqual(self.client.get(path, headers=grant["headers"]).status_code, 400)
 
+    def test_revoking_access_ends_outstanding_downloads(self):
+        service.write_file(self.owner, "ice", "index.html", "Rink")
+        sha = self.save("First")
+        details = download_details(self.owner, "ice", sha)
+        self.owner.session_generation += 1
+        self.owner.save(update_fields=["session_generation"])
+        self.client.logout()
+        self.assertEqual(self.client.get(urlsplit(details["url"]).path, headers=details["headers"]).status_code, 403)
+
     def test_invalid_match_rules_block_release_and_export(self):
         service.write_file(self.owner, "ice", "index.html", "<h1>Play</h1>")
         initial = self.save("Playable")

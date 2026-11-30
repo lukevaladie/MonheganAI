@@ -12,8 +12,7 @@ from functools import wraps
 from urllib.parse import urlsplit
 
 from django.conf import settings
-from django.core.cache import cache
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import Sum
 from django.http import FileResponse, Http404, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -71,8 +70,12 @@ def _player_from(token, project, environment):
     found = tokens.read_player_token(token, project, environment)
     if found is None:
         return None
-    public_id, name = found
-    saved = Player.objects.filter(project=project, public_id=public_id).first()
+    public_id, name, stamp = found
+    saved = Player.objects.select_related("user").filter(project=project, public_id=public_id).first()
+    if saved and saved.user_id is not None:
+        return saved if tokens.current_account(saved.user, project.pk, stamp) else None
+    if stamp is not None:
+        return None
     return saved or Player(project=project, public_id=public_id, name=name[:40] or "Guest")
 
 
@@ -83,6 +86,17 @@ def _saved(player):
             project=player.project, public_id=player.public_id, defaults={"name": player.name}
         )
     return player
+
+
+def new_guest_limit(request, player):
+    if player.pk is not None:
+        return None
+    from projects.publishing import database_has_room
+    if not ratelimit.hit("store-guest", ratelimit.request_address(request), *NEW_GUESTS_PER_ADDRESS):
+        return _error(429, "Too many new players are saving from this network. Try again later.")
+    if not database_has_room():
+        return _error(413, "Save storage is full.")
+    return None
 
 
 def as_player(view):
@@ -118,12 +132,18 @@ def session(request):
     body = _body(request)
 
     player = None
-    user_id = tokens.read_handoff_token(body.get("handoff"), project, environment)
+    user = None
     if project.private:
-        user_id = request.play_user_id
-    user = User.objects.filter(pk=user_id, is_active=True).first() if user_id else None
+        user = User.objects.filter(pk=request.play_user_id, is_active=True).first()
+    elif handoff := tokens.read_handoff_token(body.get("handoff"), project, environment):
+        user_id, stamp = handoff
+        user = User.objects.filter(pk=user_id).first()
+        if user and not tokens.current_account(user, project.pk, stamp):
+            user = None
     if user is not None:
         player, _ = Player.objects.get_or_create(project=project, user=user, defaults={"name": user.username})
+        # Issue against the credentials just checked, including when get_or_create found an existing row.
+        player.user = user
     if player is None:
         player = _player_from(body.get("token"), project, environment)
     if player is None:
@@ -141,6 +161,11 @@ def rename(request, player):
     name = " ".join(str(_body(request).get("name", "")).split())[:40]
     if not name:
         return _error(400, "Give a name.")
+    if not ratelimit.hit("player-rename", ratelimit.request_address(request), *WRITES_PER_ADDRESS):
+        return _error(429, "Too many name changes. Try again later.")
+    limited = new_guest_limit(request, player)
+    if limited is not None:
+        return limited
     player = _saved(player)
     player.name = name
     player.save(update_fields=["name"])
@@ -175,8 +200,7 @@ def store_entry(request, player, scope, key):
         return JsonResponse({"found": entry is not None, "value": entry.value if entry else None})
 
     if request.method == "DELETE":
-        entries.filter(key=key).delete()
-        return JsonResponse({"found": False, "value": None})
+        return _write_entry(request, player, scope, key, None, 0)
 
     if request.method != "PUT":
         return _error(405, "Use GET, PUT or DELETE.")
@@ -187,61 +211,46 @@ def store_entry(request, player, scope, key):
         return _error(400, 'Send {"value": ...}.')
     if b"\\u0000" in request.body:
         return _error(400, "Values cannot contain the NUL character.")
-    if body["value"] is None:
-        # Saving nothing is the same as removing the key.
+    if body["value"] is not None and not ratelimit.hit("store-write", ratelimit.request_address(request), *WRITES_PER_ADDRESS):
+        return _error(429, "This game is saving too often. Wait a moment and try again.")
+    return _write_entry(request, player, scope, key, body["value"], len(request.body))
+
+
+@transaction.atomic
+def _write_entry(request, player, scope, key, value, size):
+    """Serialize quota decisions and mutations across all stores belonging to one game."""
+    from projects.publishing import database_has_room
+    project, environment, _label = request.game
+    Project.objects.select_for_update(no_key=True).only("pk").get(pk=project.pk)
+    if scope == "player" and player.pk is None:
+        # Another first save may have created this guest while we waited for the game lock.
+        player = Player.objects.filter(project=project, public_id=player.public_id).first() or player
+    entries = _entries(request, player, scope)
+    if value is None:
         entries.filter(key=key).delete()
         return JsonResponse({"found": False, "value": None})
-    project, environment, _label = request.game
-    address = ratelimit.request_address(request)
-    if not ratelimit.hit("store-write", address, *WRITES_PER_ADDRESS):
-        return _error(429, "This game is saving too often. Wait a moment and try again.")
-    if scope == "player" and player.pk is None and not ratelimit.hit("store-guest", address, *NEW_GUESTS_PER_ADDRESS):
-        # A guest's first save creates their row. One address cannot mint them without end.
-        return _error(429, "Too many new players are saving from this network. Try again later.")
-    size = len(request.body)
-    owner = _saved(player) if scope == "player" else None
-    entries = _entries(request, owner or player, scope)
-    scope_limit = settings.STORE_PLAYER_BYTES if scope == "player" else settings.STORE_SHARED_BYTES
-    try:
-        with transaction.atomic():
-            entry = entries.select_for_update().filter(key=key).first()
-            growth = size - (entry.size if entry else 0)
-            if growth > 0:
-                # Shrinking or replacing a value always works, so a full store can be tidied.
-                used = entries.aggregate(total=Sum("size"))["total"] or 0
-                if used + growth > scope_limit:
-                    return _error(413, f"This store is full ({scope_limit} bytes). Remove or shrink saved values.")
-                if not _game_has_room(project, growth):
-                    return _error(413, "This game has used its save storage. Ask its creator to remove old data.")
-            if entry is None:
-                if entries.count() >= MAX_KEYS[scope]:
-                    return _error(409, f"This store is full ({MAX_KEYS[scope]} keys).")
-                entry = StoreEntry(project=project, environment=environment, player=owner, key=key)
-            entry.value, entry.size = body["value"], size
-            entry.save()
-    except IntegrityError:
-        # Two first writes to the same key raced; the other one created it.
-        entries.filter(key=key).update(value=body["value"], size=size)
-    return JsonResponse({"found": True, "value": body["value"]})
-
-
-def _game_has_room(project, growth):
-    """Whether one game's saves, across every player and both environments, stay within its allowance.
-
-    The total is refreshed at most every half minute, so it can lag slightly behind the newest writes.
-    """
-    from projects.publishing import database_has_room
-    if not database_has_room():
-        return False
-    key = f"store-bytes-{project.pk}"
-    used = cache.get(key)
-    if used is None:
-        used = StoreEntry.objects.filter(project=project).aggregate(total=Sum("size"))["total"] or 0
-        cache.set(key, used, 30)
-    if used + growth > settings.STORE_GAME_BYTES:
-        return False
-    cache.set(key, used + growth, 30)
-    return True
+    entry = entries.filter(key=key).first()
+    growth = size - (entry.size if entry else 0)
+    if growth > 0:
+        scope_limit = settings.STORE_PLAYER_BYTES if scope == "player" else settings.STORE_SHARED_BYTES
+        if entries.aggregate(total=Sum("size", default=0))["total"] + growth > scope_limit:
+            return _error(413, f"This store is full ({scope_limit} bytes). Remove or shrink saved values.")
+        game_size = StoreEntry.objects.filter(project=project).aggregate(total=Sum("size", default=0))["total"]
+        if game_size + growth > settings.STORE_GAME_BYTES or not database_has_room():
+            return _error(413, "This game has used its save storage. Ask its creator to remove old data.")
+    if entry is None:
+        if entries.count() >= MAX_KEYS[scope]:
+            return _error(409, f"This store is full ({MAX_KEYS[scope]} keys).")
+        owner = None
+        if scope == "player":
+            limited = new_guest_limit(request, player)
+            if limited is not None:
+                return limited
+            owner = _saved(player)
+        entry = StoreEntry(project=project, environment=environment, player=owner, key=key)
+    entry.value, entry.size = value, size
+    entry.save()
+    return JsonResponse({"found": True, "value": value})
 
 
 @as_player

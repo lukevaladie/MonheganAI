@@ -168,6 +168,8 @@ def _run_git(project, membership, writing, environ, start_response, written, sen
                 from django.conf import settings
                 consume(project.created_by_id, "uploads", settings.PUBLISHER_DAILY_UPLOADS)
             if send:
+                if membership.user.session_generation != send.user.session_generation:
+                    raise WorkspaceError("This transfer was revoked. Request a new send.")
                 send.refresh_from_db()
         allow = transfers.push_rule(send, project, membership) if send else service.push_rule(project, membership)
         repo = PostgresRepo(

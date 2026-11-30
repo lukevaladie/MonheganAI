@@ -5,6 +5,7 @@ Every token names the game it is for and is refused anywhere else.
 """
 
 from django.core import signing
+from django.utils.crypto import constant_time_compare, salted_hmac
 
 PLAYER_SALT = "monhegan.player"
 HANDOFF_SALT = "monhegan.handoff"
@@ -24,6 +25,16 @@ def _load(token, salt, max_age):
         return None
 
 
+def _account_stamp(user, project_id):
+    # Scope the proof to one game so it cannot identify the same account across games.
+    return salted_hmac("monhegan.game-account", f"{project_id}:{user.pk}:{user.session_generation}:{user.password}",
+                       algorithm="sha256").hexdigest()
+
+
+def current_account(user, project_id, stamp):
+    return user.is_active and isinstance(stamp, str) and constant_time_compare(stamp, _account_stamp(user, project_id))
+
+
 def player_token(player, environment):
     """What a game's page keeps to stay the same player.
 
@@ -32,25 +43,30 @@ def player_token(player, environment):
     token handed to a draft is refused by the published game.
     """
     payload = {"g": player.project_id, "e": environment, "i": player.public_id, "n": player.name}
+    if player.user_id is not None:
+        payload["account"] = _account_stamp(player.user, player.project_id)
     return signing.dumps(payload, salt=PLAYER_SALT)
 
 
 def read_player_token(token, project, environment):
-    """Return (public id, name), or None if the token is not for this game and environment."""
+    """Return the signed identity for this game and environment."""
     data = _load(token, PLAYER_SALT, PLAYER_MAX_AGE)
     if not data or data.get("g") != project.pk or data.get("e") != environment or not data.get("i"):
         return None
-    return data["i"], str(data.get("n", ""))
+    return data["i"], str(data.get("n", "")), data.get("account")
 
 
 def handoff_token(user, project, environment):
     """Lets a signed-in person arrive at a game as themselves. Carried in the link's fragment."""
-    return signing.dumps({"u": user.pk, "g": project.pk, "e": environment}, salt=HANDOFF_SALT)
+    return signing.dumps({"u": user.pk, "g": project.pk, "e": environment,
+                          "account": _account_stamp(user, project.pk)}, salt=HANDOFF_SALT)
 
 
 def read_handoff_token(token, project, environment):
     data = _load(token, HANDOFF_SALT, HANDOFF_MAX_AGE)
-    return data["u"] if data and data.get("g") == project.pk and data.get("e") == environment else None
+    if data and data.get("g") == project.pk and data.get("e") == environment and data.get("account"):
+        return data["u"], data["account"]
+    return None
 
 
 def room_ticket(player, label, room, grant=None, revision="legacy", owner=None):

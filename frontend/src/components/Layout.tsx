@@ -28,6 +28,7 @@ export function Layout() {
               <>
                 <NavLink to="/games">My games</NavLink>
                 <NavLink to="/connect">Connect</NavLink>
+                {session.platform_admin && <NavLink to="/operator">Admin</NavLink>}
                 <NavLink to="/account" className="account">
                   Account
                 </NavLink>
