@@ -32,18 +32,20 @@ export function CreatorLimits() {
       .catch(() => { if (active) setError('Your usage could not be loaded.') })
     return () => { active = false }
   }, [attempt])
-  const rows: [string, Allowance, boolean?][] = limits ? [
-    ['Hosted games', limits.games], ['Stored game files and history', limits.storage, true],
-    ['Upload operations today', limits.uploads], ['Builds submitted for scanning today', limits.daily_scans],
-    ['Builds submitted for scanning this month', limits.monthly_scans],
+  const rows: [string, Allowance, string, boolean?][] = limits ? [
+    ['Hosted games', limits.games, `You keep your existing games. To create or remix another, your game count must be below ${limits.games.limit}.`],
+    ['Stored game files and history', limits.storage, 'New uploads need available storage.', true],
+    ['Upload operations today', limits.uploads, 'Your daily upload allowance resets at 00:00 UTC.'],
+    ['Builds submitted for scanning today', limits.daily_scans, 'Your daily scan allowance resets at 00:00 UTC. Previously inspected versions remain available.'],
+    ['Builds submitted for scanning this month', limits.monthly_scans, 'Your monthly scan allowance resets on the first day of the next month at 00:00 UTC.'],
   ] : []
   return <section className="section creator-limits" id="limits" aria-labelledby="limits-title">
     <h2 id="limits-title">Hosting limits</h2>
     {error ? <div role="alert">{error} <button className="link-button" onClick={() => { setError(''); setAttempt(attempt + 1) }}>Retry</button></div> :
       !limits ? <p role="status">Loading your usage…</p> : <>
-        <p className="muted small">Usage across the games you create or remix, including private games. Daily and monthly counts reset at midnight UTC.</p>
-        <dl className="usage-list">{rows.map(([label, quota, storage]) => <div key={label}>
-          <dt>{label}</dt>
+        <p className="muted small">Usage across the games you create or remix, including private games. Daily counts reset at 00:00 UTC. Monthly counts reset on the first day of each month at 00:00 UTC.</p>
+        <dl className="usage-list">{rows.map(([label, quota, hint, storage]) => <div key={label}>
+          <dt>{label}{quota.used >= quota.limit && <small className="limit-hint">{quota.limit === 0 ? 'This allowance is set to zero.' : hint}</small>}</dt>
           <dd><strong>{storage ? bytes(quota.used) : quota.used}</strong> of {storage ? bytes(quota.limit) : quota.limit}</dd>
         </div>)}</dl>
         <p className="muted small">Storage includes assets and retained versions. Uploads count game creation, file edits, Git pushes and asset registrations. Reopening an already inspected version uses no additional build submission.</p>

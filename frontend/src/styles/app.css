@@ -88,6 +88,8 @@
 
 .usage-list { margin: 0; }
 .usage-list > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.usage-list dt { flex: 1 1 11rem; }
+.limit-hint { display: block; margin-top: .2rem; max-width: 36rem; }
 .usage-list dd { margin: 0; font-variant-numeric: tabular-nums; }
 
 /* One row of a .list: what it is on the left, what you can do on the right. */
