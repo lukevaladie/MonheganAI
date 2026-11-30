@@ -5,7 +5,7 @@ from django.db.models import IntegerField, Sum
 from django.db.models.functions import Length
 from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import HostingLimits, User
 
 
 def require_publisher(user):
@@ -21,17 +21,19 @@ def lock_owner(owner_id):
     return User.objects.select_for_update(no_key=True).get(pk=owner_id)
 
 
-def consume(owner_id, field, limit):
+def consume(owner_id, field):
     from .models import PublisherUsage
     from workspace.service import WorkspaceError
     with transaction.atomic():
-        lock_owner(owner_id)
+        limits = HostingLimits.for_creator(lock_owner(owner_id))
+        limit = {"uploads": limits.daily_uploads, "scans": limits.daily_scans}[field]
         usage, _ = PublisherUsage.objects.get_or_create(owner_id=owner_id, day=timezone.localdate())
         count = getattr(usage, field)
         if count >= limit:
             raise WorkspaceError("The publisher's daily " + field + " limit is reached. Try tomorrow.")
         setattr(usage, field, count + 1)
         usage.save(update_fields=[field])
+        return limits
 
 
 def database_has_room():
@@ -70,8 +72,8 @@ def check_storage(owner_id, additional=0):
     from workspace.service import WorkspaceError
     if not database_has_room():
         raise WorkspaceError("The workshop's shared storage is nearly full. New uploads are paused until the operator adds room.")
-    lock_owner(owner_id)
-    if storage_bytes(owner_id) + additional > settings.PUBLISHER_STORAGE_BYTES:
+    limits = HostingLimits.for_creator(lock_owner(owner_id))
+    if storage_bytes(owner_id) + additional > limits.storage_bytes:
         raise WorkspaceError("Publisher storage is full. Remove unused projects or contact the operator.")
 
 
@@ -81,6 +83,7 @@ def check_collaborator_space(project):
     from workspace.service import WorkspaceError
     members = project.memberships.exclude(role=Role.PLAYER).exclude(user_id=project.created_by_id).count()
     invites = project.invites.filter(used_at__isnull=True).exclude(role=Role.PLAYER).count()
-    if members + invites >= settings.PROJECT_COLLABORATORS:
-        raise WorkspaceError(f"This game has reached its limit of {settings.PROJECT_COLLABORATORS} collaborators. "
+    capacity = HostingLimits.for_creator(project.created_by).collaborators
+    if members + invites >= capacity:
+        raise WorkspaceError(f"This game has reached its limit of {capacity} collaborators. "
                              "Remove a collaborator or withdraw an unused editing invite in People.")

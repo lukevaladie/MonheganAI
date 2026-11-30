@@ -22,10 +22,10 @@ from collections import Counter
 from urllib.parse import parse_qs, urlsplit
 
 from channels.generic.websocket import AsyncWebsocketConsumer
-from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 
+from accounts.models import HostingLimits
 from gamedata.tokens import read_room_ticket
 from projects.models import Project, PlaySession
 from projects.traffic import SocketTraffic
@@ -103,16 +103,21 @@ class RoomConsumer(AsyncWebsocketConsumer):
             return
         room = f"{project_id}/{ticket['label']}/{ticket.get('revision', 'legacy')}/{ticket['room']}".encode()
         group = "room." + hashlib.sha256(room).hexdigest()[:40]
+        project = await Project.objects.select_related("created_by__hosting_plan").filter(pk=project_id).afirst()
+        if project is None:
+            await self.close(code=REFUSED)
+            return
+        capacity = HostingLimits.for_creator(project.created_by).relay_rooms
         if _room_sizes[group] >= MAX_ROOM_SIZE:
             await self.accept()
             await self._say(type="error", error="This room is full.")
             await self.close(code=FULL)
             return
 
-        self.publisher = ticket.get("owner") or await Project.objects.filter(pk=project_id).values_list("created_by_id", flat=True).afirst()
+        self.publisher = project.created_by_id
         self.traffic = SocketTraffic(self.publisher)
         if not _room_sizes[group]:
-            if _publisher_rooms[self.publisher] >= settings.PUBLISHER_ROOMS:
+            if _publisher_rooms[self.publisher] >= capacity:
                 await self.close(code=FULL)
                 return
             _publisher_rooms[self.publisher] += 1

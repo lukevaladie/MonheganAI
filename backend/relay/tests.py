@@ -130,6 +130,21 @@ class RelayTests(TransactionTestCase):
         await second.disconnect()
         await third.disconnect()
 
+    async def test_changed_plan_controls_new_rooms_and_keeps_existing_room_open(self):
+        from accounts.models import HostingPlan, User
+        plan = await HostingPlan.objects.acreate(name="Test", relay_rooms=1, server_matches=3)
+        await User.objects.filter(pk=self.game.created_by_id).aupdate(hosting_plan=plan)
+        first, _ = await self.join(Someone("one", "One"))
+        try:
+            await HostingPlan.objects.filter(pk=plan.pk).aupdate(relay_rooms=0)
+            other, code = await self.join(Someone("two", "Two"), room="other")
+            self.assertEqual((other, code), (None, consumers.FULL))
+            guest, _ = await self.join(Someone("three", "Three"))
+            self.assertIsNotNone(guest)
+            await guest.disconnect()
+        finally:
+            await first.disconnect()
+
     @override_settings(PUBLISHER_ROOMS=3)
     async def test_rooms_and_versions_are_separate(self):
         ada, _ = await self.join(Someone("ada1", "Ada"), room="one")

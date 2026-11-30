@@ -4,10 +4,11 @@ from threading import Barrier
 from unittest.mock import patch
 
 from django.db import close_old_connections, connections
+from django.db.models.deletion import ProtectedError
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import HostingPlan, User
 from projects.management.commands.maintain_publications import notify_hosted_traffic
 from projects.models import Invite, Membership, Project, PublisherUsage, Role
 from projects.traffic import record_bytes
@@ -19,6 +20,60 @@ class CreatorLimitsTests(TestCase):
         self.owner = User.objects.create_user("creator")
         service.create_project(self.owner, "Moon")
         self.game = Project.objects.get(slug="moon")
+
+    def test_admin_plan_applies_to_owner_and_collaborators_and_preserves_usage(self):
+        self.client.force_login(self.owner)
+        admin_url = "/admin/accounts/hostingplan/add/"
+        self.assertEqual(self.client.post(admin_url, {"name": "Studio"}).status_code, 302)
+        self.assertFalse(HostingPlan.objects.exists())
+        operator = User.objects.create_superuser("operator", "ops@example.org", "testpassword")
+        self.client.force_login(operator)
+        self.assertEqual(self.client.post(admin_url, {"name": "Studio", "games": 6, "collaborators": 0,
+            "daily_uploads": 2, "relay_rooms": 3, "server_matches": 4}).status_code, 302)
+        plan = HostingPlan.objects.get(name="Studio")
+        user_admin = f"/admin/accounts/user/{self.owner.pk}/change/"
+        self.assertContains(self.client.get(user_admin), 'name="hosting_plan"')
+        updated = self.client.post(user_admin, {"username": self.owner.username, "email": "creator@example.org",
+            "is_active": "on", "date_joined_0": "2026-01-01", "date_joined_1": "12:00:00", "hosting_plan": plan.pk})
+        self.assertEqual(updated.status_code, 302, updated.context["adminform"].form.errors if updated.context else "")
+        self.client.force_login(self.owner)
+        editor = User.objects.create_user("editor")
+        Membership.objects.create(project=self.game, user=editor, role=Role.EDITOR)
+        service.write_file(editor, "moon", "index.html", "<h1>Hello</h1>")
+        with self.assertRaisesMessage(service.WorkspaceError, "daily uploads"):
+            service.write_file(editor, "moon", "extra.txt", "more")
+        with self.assertRaisesMessage(service.WorkspaceError, "collaborators"):
+            service.create_project_invite(self.owner, "moon", Role.EDITOR)
+        profile = self.client.get("/api/account/limits").json()
+        self.assertEqual(profile["games"], {"used": 1, "limit": 6})
+        self.assertEqual(profile["uploads"], {"used": 2, "limit": 2})
+        self.assertEqual(profile["storage"]["limit"], 100 * 1024**2)
+        self.assertEqual((profile["relay_rooms"], profile["server_matches"]), (3, 4))
+        with self.assertRaises(ProtectedError):
+            plan.delete()
+        self.client.force_login(editor)
+        self.assertEqual(self.client.get("/api/account/limits").json()["games"]["limit"], 5)
+        HostingPlan.objects.filter(pk=plan.pk).update(games=1, daily_uploads=None)
+        with self.assertRaisesMessage(service.WorkspaceError, "hosted game limit"):
+            service.create_project(self.owner, "Another")
+        User.objects.filter(pk=self.owner.pk).update(hosting_plan=None)
+        self.client.force_login(self.owner)
+        restored = self.client.get("/api/account/limits").json()
+        self.assertEqual(restored["uploads"], {"used": 2, "limit": 50})
+        self.assertEqual(restored["games"], {"used": 1, "limit": 5})
+
+    def test_zero_storage_and_inspection_overrides_are_enforced(self):
+        plan = HostingPlan.objects.create(name="Review", storage_bytes=0)
+        User.objects.filter(pk=self.owner.pk).update(hosting_plan=plan)
+        with self.assertRaisesMessage(service.WorkspaceError, "storage is full"):
+            service.write_file(self.owner, "moon", "index.html", "<h1>Hello</h1>")
+        HostingPlan.objects.filter(pk=plan.pk).update(storage_bytes=None, monthly_scans=0)
+        service.write_file(self.owner, "moon", "index.html", "<h1>Hello</h1>")
+        with self.assertRaisesMessage(service.WorkspaceError, "inspections for the month"):
+            service.save_checkpoint(self.owner, "moon", "First")
+        HostingPlan.objects.filter(pk=plan.pk).update(monthly_scans=None, daily_scans=0)
+        with self.assertRaisesMessage(service.WorkspaceError, "daily scans"):
+            service.save_checkpoint(self.owner, "moon", "First")
 
     def test_profile_reservations_and_player_promotion(self):
         self.assertIn(self.client.get("/api/account/limits").status_code, (401, 403))
@@ -45,7 +100,7 @@ class CreatorLimitsTests(TestCase):
         self.assertEqual(summary["storage"]["limit"], 100 * 1024**2)
         self.assertEqual(summary["daily_scans"]["limit"], 10)
         self.assertEqual(summary["monthly_scans"]["limit"], 40)
-        self.assertEqual(summary["rooms_per_engine"], 2)
+        self.assertEqual((summary["relay_rooms"], summary["server_matches"]), (2, 2))
 
     @override_settings(PROJECT_COLLABORATORS=0, PUBLISHER_GAMES=0)
     def test_lower_limits_preserve_existing_game_and_issued_invite(self):

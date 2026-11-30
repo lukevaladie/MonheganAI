@@ -230,7 +230,7 @@ def _editable_draft(user, slug, action, *, writing=False):
     require(membership, "can_edit", action, authoring=writing)
     if writing:
         from projects.publishing import consume
-        consume(project.created_by_id, "uploads", settings.PUBLISHER_DAILY_UPLOADS)
+        consume(project.created_by_id, "uploads")
     draft, store = _open_draft(project, membership)
     return project, membership, draft, store
 
@@ -1037,7 +1037,7 @@ def create_asset_upload(user, slug, filename, size_bytes, content_type=""):
         raise WorkspaceError(f"A game can hold at most {MAX_ASSETS} assets.")
     content_type = (content_type or mimetypes.guess_type(name)[0] or "application/octet-stream").strip()[:100]
     from projects.publishing import check_storage, consume
-    consume(project.created_by_id, "uploads", settings.PUBLISHER_DAILY_UPLOADS)
+    consume(project.created_by_id, "uploads")
     check_storage(project.created_by_id, size)
     asset = Asset.objects.create(project=project, name=name, content_type=content_type, size=size, uploaded_by=user)
     return {**_asset_summary(asset), "upload_url": assets.upload_url(asset)}
@@ -1265,10 +1265,10 @@ def create_project(user, name, slug=None, description="", private=False):
     from django.core.exceptions import ValidationError
     from projects.publishing import require_publisher, consume
     require_publisher(user)
-    consume(user.pk, "uploads", settings.PUBLISHER_DAILY_UPLOADS)
+    limits = consume(user.pk, "uploads")
     # consume holds the creator row lock until this transaction commits.
-    if Project.objects.filter(created_by=user).count() >= settings.PUBLISHER_GAMES:
-        raise WorkspaceError(f"Your hosted game limit is {settings.PUBLISHER_GAMES}. "
+    if Project.objects.filter(created_by=user).count() >= limits.games:
+        raise WorkspaceError(f"Your hosted game limit is {limits.games}. "
                              "Remove a game before creating or remixing another.")
     name = str(name or "").strip()[:80]
     if not name:

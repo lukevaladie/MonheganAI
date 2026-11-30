@@ -10,7 +10,8 @@ interface Limits {
   daily_scans: Allowance
   monthly_scans: Allowance
   collaborator_limit: number
-  rooms_per_engine: number
+  relay_rooms: number
+  server_matches: number
   monthly_traffic_bytes: number
   projects: { name: string; slug: string; collaborators: number; reserved: number }[]
 }
@@ -46,7 +47,7 @@ export function CreatorLimits() {
           <dd><strong>{storage ? bytes(quota.used) : quota.used}</strong> of {storage ? bytes(quota.limit) : quota.limit}</dd>
         </div>)}</dl>
         <p className="muted small">Storage includes assets and retained versions. Uploads count game creation, file edits, Git pushes and asset registrations. Reopening an already inspected version uses no additional build submission.</p>
-        <p>Each game has room for <strong>{limits.collaborator_limit} collaborators</strong> in addition to its creator. Editing invites reserve a place. Player invites use no places.</p>
+        <p>Each game has room for <strong>{limits.collaborator_limit} {limits.collaborator_limit === 1 ? 'collaborator' : 'collaborators'}</strong> in addition to its creator. Editing invites reserve a place. Player invites use no places.</p>
         {limits.projects.length > 0 && <details className="disclosure">
           <summary>Collaborator places by game</summary>
           <dl className="usage-list">{limits.projects.map(project => <div key={project.slug}>
@@ -54,7 +55,7 @@ export function CreatorLimits() {
             <dd>{project.collaborators} joined · {project.reserved} reserved</dd>
           </div>)}</dl>
         </details>}
-        <p>Your games can run <strong>{limits.rooms_per_engine} relay rooms</strong> and <strong>{limits.rooms_per_engine} server-run matches</strong> at once.</p>
+        <p>Your games can run <strong>{limits.relay_rooms} relay {limits.relay_rooms === 1 ? 'room' : 'rooms'}</strong> and <strong>{limits.server_matches} server-run {limits.server_matches === 1 ? 'match' : 'matches'}</strong> at once.</p>
         <p className="muted small">Your games served an estimated {bytes(limits.monthly_traffic_bytes)} this month. Plays have no monthly cap.</p>
       </>}
   </section>

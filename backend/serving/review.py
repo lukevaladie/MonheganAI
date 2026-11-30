@@ -89,7 +89,6 @@ def seal_asset(asset, digest, data, owner_id):
 
 
 def review_for(project, tree, revision, *, draft=False):
-    from django.conf import settings
     from projects.publishing import consume, lock_owner
     from workspace.service import WorkspaceError
     if not draft:
@@ -111,7 +110,7 @@ def review_for(project, tree, revision, *, draft=False):
         })
         if created:
             try:
-                consume(project.created_by_id, "scans", settings.PUBLISHER_DAILY_SCANS)
+                limits = consume(project.created_by_id, "scans")
             except WorkspaceError as exc:
                 raise ScanIssue(str(exc), "pending") from exc
             from django.db.models import Sum
@@ -120,7 +119,7 @@ def review_for(project, tree, revision, *, draft=False):
             started = PublisherUsage.objects.filter(
                 owner_id=project.created_by_id, day__gte=timezone.localdate().replace(day=1)
             ).aggregate(total=Sum("scans"))["total"] or 0
-            if started > settings.PUBLISHER_MONTHLY_SCANS:
+            if started > limits.monthly_scans:
                 # Inspection compute is shared by every publisher on the installation.
                 raise ScanIssue("This publisher has used its inspections for the month. Ask the operator for more.", "pending")
     return review

@@ -20,8 +20,10 @@ from .models import Invite, Membership, Project, Role
 
 @api_view(["GET"])
 def creator_limits(request):
+    from accounts.models import HostingLimits
     from .models import PublisherUsage
     from .publishing import storage_bytes
+    limits = HostingLimits.for_creator(request.user)
     today = timezone.localdate()
     monthly = PublisherUsage.objects.filter(owner=request.user, day__range=(today.replace(day=1), today))
     usage = monthly.aggregate(monthly_scans=Sum("scans"), traffic=Sum("traffic_bytes"),
@@ -37,15 +39,16 @@ def creator_limits(request):
     reserved = dict(Invite.objects.filter(project_id__in=ids, used_at__isnull=True).exclude(role=Role.PLAYER)
                     .values("project_id").annotate(n=Count("pk")).values_list("project_id", "n"))
     return Response({
-        "games": {"used": games.count(), "limit": settings.PUBLISHER_GAMES},
-        "storage": {"used": storage_bytes(request.user.pk), "limit": settings.PUBLISHER_STORAGE_BYTES},
-        "uploads": {"used": usage["uploads"] or 0, "limit": settings.PUBLISHER_DAILY_UPLOADS},
-        "daily_scans": {"used": usage["daily_scans"] or 0, "limit": settings.PUBLISHER_DAILY_SCANS},
-        "monthly_scans": {"used": usage["monthly_scans"] or 0, "limit": settings.PUBLISHER_MONTHLY_SCANS},
-        "collaborator_limit": settings.PROJECT_COLLABORATORS,
+        "games": {"used": games.count(), "limit": limits.games},
+        "storage": {"used": storage_bytes(request.user.pk), "limit": limits.storage_bytes},
+        "uploads": {"used": usage["uploads"] or 0, "limit": limits.daily_uploads},
+        "daily_scans": {"used": usage["daily_scans"] or 0, "limit": limits.daily_scans},
+        "monthly_scans": {"used": usage["monthly_scans"] or 0, "limit": limits.monthly_scans},
+        "collaborator_limit": limits.collaborators,
         "projects": [{"name": game["name"], "slug": game["slug"], "collaborators": joined.get(game["pk"], 0),
                       "reserved": reserved.get(game["pk"], 0)} for game in visible],
-        "rooms_per_engine": settings.PUBLISHER_ROOMS,
+        "relay_rooms": limits.relay_rooms,
+        "server_matches": limits.server_matches,
         "monthly_traffic_bytes": usage["traffic"] or 0,
     })
 

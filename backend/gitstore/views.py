@@ -165,8 +165,7 @@ def _run_git(project, membership, writing, environ, start_response, written, sen
             service.require(membership, "can_edit", "push")
             if environ["REQUEST_METHOD"] == "POST":
                 from projects.publishing import consume
-                from django.conf import settings
-                consume(project.created_by_id, "uploads", settings.PUBLISHER_DAILY_UPLOADS)
+                consume(project.created_by_id, "uploads")
             if send:
                 if membership.user.session_generation != send.user.session_generation:
                     raise WorkspaceError("This transfer was revoked. Request a new send.")

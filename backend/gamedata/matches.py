@@ -15,13 +15,13 @@ from urllib import error, request as http
 from urllib.parse import parse_qs, urlencode
 
 from channels.db import database_sync_to_async
-from django.conf import settings
 from django.core import signing
 from django.http import FileResponse, JsonResponse
 from django.utils import timezone
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
+from accounts.models import HostingLimits
 from projects.models import PlaySession
 from serving.access import ACCESS, _cookie, _read
 from serving.addresses import _origin, parse_host
@@ -103,7 +103,7 @@ def reserve(request, player):
         parsed = json.loads(rules.data)
         payload = json.dumps({"scope": f"{project.pk}/{label}/{review.pk}", "room": room,
                               "subject": str(player.public_id), "rules": parsed, "publisher": project.created_by_id,
-                              "roomLimit": settings.PUBLISHER_ROOMS}, allow_nan=False).encode()
+                              "roomLimit": HostingLimits.for_creator(project.created_by).server_matches}, allow_nan=False).encode()
     except (ValueError, RecursionError, UnicodeError):
         return _error(422, "Use valid JSON with finite numbers in server/rules.json.")
     try:

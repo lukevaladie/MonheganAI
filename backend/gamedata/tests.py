@@ -1,10 +1,11 @@
 import json
 
+from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.core import signing
 from django.test import Client, TestCase, override_settings
 
-from accounts.models import User
+from accounts.models import HostingPlan, User
 from workspace import service
 from workspace.models import Draft
 
@@ -42,6 +43,25 @@ class GameDataFixture:
 @games
 class GameDataTestCase(GameDataFixture, TestCase):
     pass
+
+
+class MatchPlanTests(GameDataTestCase):
+    def test_match_host_uses_the_game_creators_current_match_allowance(self):
+        rules = settings.BASE_DIR.parent / "examples/air-hockey/server/rules.json"
+        service.write_file(self.owner, "racer", "server/rules.json", rules.read_text(encoding="utf-8"))
+        revision = service.save_checkpoint(self.owner, "racer", "Multiplayer")["checkpoint"]["revision"]
+        service.publish_version(self.owner, "racer", revision)
+        token = self.session()["token"]
+        plan = HostingPlan.objects.create(name="Matches", server_matches=0, relay_rooms=5)
+        User.objects.filter(pk=self.owner.pk).update(hosting_plan=plan)
+
+        def seat(room):
+            return self.call("post", "/_platform/match-seat", token=token, body={"room": room, "revision": revision})
+
+        self.assertEqual(seat("first").status_code, 409)
+        HostingPlan.objects.filter(pk=plan.pk).update(server_matches=1)
+        self.assertEqual(seat("first").status_code, 200)
+        self.assertEqual(seat("second").status_code, 409)
 
 
 class SessionTests(GameDataTestCase):

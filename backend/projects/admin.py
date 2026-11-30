@@ -1,9 +1,9 @@
 from django import forms
-from django.conf import settings
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.forms.models import BaseInlineFormSet
 
+from accounts.models import HostingLimits
 from workspace import service
 from .models import Membership, Project, Role
 
@@ -21,7 +21,7 @@ class MembersFormSet(BaseInlineFormSet):
             editing = sum(1 for row in remaining if row.get("user") and row["user"].pk != project.created_by_id
                           and row.get("role") and row["role"] != Role.PLAYER)
             reservations = project.invites.filter(used_at__isnull=True).exclude(role=Role.PLAYER).count()
-            if editing > existing and editing + reservations > settings.PROJECT_COLLABORATORS:
+            if editing > existing and editing + reservations > HostingLimits.for_creator(project.created_by).collaborators:
                 raise ValidationError("This game has no collaborator places available. Withdraw an unused editing invite or remove a collaborator.")
 
 

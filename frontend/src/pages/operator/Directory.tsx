@@ -20,7 +20,7 @@ function gameStatus(g: Game) {
 
 export function Users() {
   const [params] = useSearchParams()
-  return <section className="ops-card"><h2>Users</h2><Search label="Search username or email" />
+  return <section className="ops-card"><div className="ops-heading"><h2>Users</h2><a href="/admin/accounts/hostingplan/">Manage hosting plans</a></div><Search label="Search username or email" />
     <Data<Listing<Account>> path={'users?' + params}>{list => <>
       {list.items.length ? <div className="ops-scroll"><table><thead><tr><th>Account</th><th>Status</th><th>Joined</th><th>Last sign-in</th></tr></thead>
         <tbody>{list.items.map(u => <tr key={u.id}><td><Link to={'/operator/users/' + u.id}>{u.username}</Link><small>{u.email}</small></td>
@@ -40,6 +40,7 @@ export function UserDetail() {
       { id: 'revoke', label: 'Revoke access credentials', danger: true, confirm: 'Sign out ' + u.username + ' on all devices and revoke their API tokens, agent connections and private play grants? They can sign in again if their account is active.' },
     ]
     return <section className="ops-card"><Link to="/operator/users">All users</Link><div><h2>{u.username}</h2><p className="muted">{u.email}</p></div>
+      {!u.closed && <a href={'/admin/accounts/user/' + u.id + '/change/#id_hosting_plan'}>Edit hosting plan</a>}
       <Facts facts={[[ 'Account status', accountStatus(u)], ['Publishing', u.restricted ? 'Paused' : 'Unrestricted'], ['Joined', date(u.joined)],
         ['Last sign-in', date(u.last_login)], ['Game memberships', <Link key="memberships" to={'/operator/games?member=' + encodeURIComponent(u.username)}>{number(u.memberships)} games</Link>],
         ['API tokens', number(u.tokens)], ['Connected agents', number(u.agents)]]} />
