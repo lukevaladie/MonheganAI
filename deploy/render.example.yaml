@@ -91,6 +91,11 @@ projects:
           envVarKey: CLIENT_ADDRESS_HEADER
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings_games
+      - key: DATABASE_STORAGE_BYTES
+        fromService:
+          type: web
+          name: workshop-platform
+          envVarKey: DATABASE_STORAGE_BYTES
       - key: NODE_VERSION
         value: 22.23.4
       - key: DATABASE_URL

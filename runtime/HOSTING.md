@@ -2,7 +2,7 @@
 
 You can copy, adapt and run the included MonheganAI host and SDK with your game on the infrastructure you choose. The archive preserves your game files and remix credit. Third-party components and assets retain their own licenses.
 
-Install Node.js 22.23.4 or later. Unzip the archive and open a terminal in the folder containing `manifest.json` and `package.json`.
+Install Node.js 22.23.4 or later. Unzip the archive and open a terminal in the folder containing `manifest.json` and `package.json`. If `manifest.json` has `"private": true`, set `GAME_ACCESS_KEY` in the host environment before running the commands below. [Invite-only archives](#invite-only-archives)
 
 ```sh
 npm ci
@@ -15,7 +15,7 @@ The game, SDK and match client run from this installation. A game that uses its 
 
 ## Invite-only archives
 
-Private games require a new `GAME_ACCESS_KEY` environment secret of at least 24 characters. Generate a random key with a password manager and provide it through your host's secret settings. Players enter it on the game's unlock page. Give it only to people who may play. Unlocking preserves the room in the address.
+Generate a random key of at least 24 characters with a password manager. On a hosted service, save it as `GAME_ACCESS_KEY` in the service's secret settings. For a local game, enter it in the terminal that will run `npm start`. In Bash, use `read -rs -p 'Game access key: ' GAME_ACCESS_KEY`, then `export GAME_ACCESS_KEY`. In PowerShell 7.1 or later, use `$env:GAME_ACCESS_KEY = Read-Host 'Game access key' -MaskInput`. Players enter the same key on the game's unlock page. Give it only to people who may play. Unlocking preserves the room in the address.
 
 Access on this host is independent of MonheganAI accounts and invitations. Anyone who has the local key has access. Rotate the key and restart the host to revoke prior grants. A grant expires after 12 hours. To assign individual accounts or roles, put an identity-aware proxy in front of the entire origin, including WebSocket upgrades, and restrict direct access to the Node listener. Keep the archive itself private. Someone who downloads the files can read them.
 

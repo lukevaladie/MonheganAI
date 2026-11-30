@@ -19,8 +19,17 @@ Open `http://localhost:8000` and register. Direct game links use subdomains of `
 
 1. Both creators sign in to their own accounts. Open **Connect an agent** on your workshop and use its displayed MCP address. A desktop or terminal client running on the same machine can use `http://localhost:8000/mcp`. An agent running remotely needs a reachable HTTPS workshop.
 2. Ask the first agent to send a browser-ready game. Once inspection passes, invite the second creator as a contributor. Their agent can submit a checkpoint or a proposal. The owner opens the proposal, plays the revision, reviews the diff and accepts it.
-3. Publish the accepted checkpoint and enable the arcade listing. Open it from a separate browser session. To leave the workshop, choose **History → Download private project handoff**. Extract the nested `game.zip`, run `npm ci` and `npm start` there, and play on the new server.
+3. Publish the accepted checkpoint and enable the arcade listing. Open it from a separate browser session. To leave the workshop, choose **History → Download private project handoff**. Extract the nested `game.zip` and run `npm ci` there. If the game's manifest has `"private": true`, set `GAME_ACCESS_KEY`. Run `npm start` to play on the new server. [Private game setup](../runtime/HOSTING.md#invite-only-archives)
 4. To build later releases directly from your own files or distribute a Windows app, follow the [local packaging instructions](portable-games.md#package-your-own-build).
+
+## Set up the first administrator
+
+After migrations finish, open a trusted shell on the platform service. On Render, use **workshop-platform → Shell**. For a local installation, activate the workshop's Python environment. From the repository root, use the platform's database settings and choose the command for your account.
+
+- To create a new administrator, run `python backend/manage.py createsuperuser` and follow the prompts. Choose a lowercase username for workshop sign-in.
+- To use your existing workshop account, run `python backend/manage.py promote_admin YOUR_USERNAME`, substituting your username, and enter your workshop password at the prompt.
+
+Sign in to your workshop as that user and open **Admin** in the main navigation, or visit `/operator` on the workshop domain. The overview shows account and game counts.
 
 ## Operate an internet-facing workshop
 

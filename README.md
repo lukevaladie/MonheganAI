@@ -15,8 +15,9 @@ To package a game without a workshop account, install the runtime dependencies a
 ## Take your game with you
 
 1. Open your project's **History** on MonheganAI. Choose a checkpoint and select **Export game**. Your coding agent can also request the export for you.
-2. Extract the ZIP. Install Node.js 22.23.4 or later. Open a terminal beside `manifest.json`, run `npm ci`, then `npm start`.
-3. Open `http://127.0.0.1:8080`. Test a save and, if the game supports multiplayer, join the same room from two browser profiles. For internet play, use a dedicated HTTPS origin with WebSocket forwarding and persistent storage for `DATA_DIR`. [Host configuration and backups](runtime/HOSTING.md)
+2. Extract the ZIP, install Node.js 22.23.4 or later, and run `npm ci` in the folder containing `manifest.json`.
+3. If the game is private, set `GAME_ACCESS_KEY` to a fresh random secret of at least 24 characters before starting the host. Invited players enter that key to unlock the game. [Private game setup](runtime/HOSTING.md#invite-only-archives)
+4. Run `npm start` and open `http://127.0.0.1:8080`. Test a save and, if the game supports multiplayer, join the same room from two browser profiles. For internet play, use a dedicated HTTPS origin with WebSocket forwarding and persistent storage for `DATA_DIR`. [Host configuration and backups](runtime/HOSTING.md)
 
 The ZIP already contains your playable files, inspected assets, game rules, matching SDK, bundled browser client, standalone server, dependency lockfile, version manifest and license notices. It can run independently of a clone of this repository. Installation needs the npm registry or a populated local cache. Games that call external services still need those services.
 
