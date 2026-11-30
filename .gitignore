@@ -1,0 +1,8 @@
+node_modules/
+runtime/example-host/
+runtime/.example-*/
+desktop/.cache/
+data/
+.env
+__pycache__/
+*.pyc

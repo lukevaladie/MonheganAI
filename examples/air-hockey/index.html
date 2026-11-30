@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#11262c">
+  <title>Air Hockey</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.45 system-ui, sans-serif; background: #11262c; color: #edf5ef; }
+    * { box-sizing: border-box; }
+    body { min-height: 100svh; margin: 0; display: grid; align-items: center; background: radial-gradient(ellipse at 50% 28%, #27454c 0, #11262c 70%); }
+    main { width: min(100%, 880px); margin: auto; padding: clamp(12px, 4vw, 40px); }
+    header, .controls, .invite { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    header { align-items: end; margin-bottom: 16px; }
+    h1 { font-size: clamp(26px, 5vw, 48px); line-height: 1.08; letter-spacing: -.05em; margin: 0; }
+    p { margin: 0; }
+    #status, .controls p { color: #c7dad7; }
+    #status { margin-top: 5px; }
+    button, input { font: inherit; }
+    button { cursor: pointer; padding: 9px 15px; border: 1px solid #739496; border-radius: 7px; background: #203b41; color: #f3faf6; }
+    button:hover { background: #2c4a51; }
+    button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 3px solid #f8c574; outline-offset: 3px; }
+    button:disabled { opacity: .65; cursor: wait; }
+    .rink { overflow: hidden; background: #152f36; border: 1px solid #638185; border-radius: 15px; padding: 0 7px 7px; box-shadow: 0 20px 56px #08191d99; }
+    .scoreboard { display: flex; gap: 20px; justify-content: center; align-items: center; padding: 7px 10px; }
+    .scoreboard span { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+    .scoreboard b { min-width: 1ch; font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .red { color: #ff9a82; } .blue { color: #8ddcf8; }
+    canvas { display: block; width: 100%; aspect-ratio: 15/8; border-radius: 10px; touch-action: none; background: #e3ede6; }
+    .controls { margin-top: 14px; }
+    .keys { display: flex; gap: 7px; }
+    .keys button { min-width: 47px; min-height: 44px; padding: 4px 12px; touch-action: none; user-select: none; font-size: 22px; }
+    .invite { margin: 12px 0; }
+    .invite[hidden] { display: none; }
+    .invite input { width: 100%; min-width: 0; color: #e4f1ed; background: #102329; padding: 9px; border: 1px solid #638185; border-radius: 7px; }
+    .invite button { white-space: nowrap; }
+    @media (max-width: 500px) {
+      header { align-items: center; }
+      header button { max-width: 130px; }
+      #status, .controls p { font-size: 14px; }
+      .scoreboard { padding-block: 5px; }
+      .rink { padding: 0 4px 4px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>Air Hockey</h1><p id="status" role="status">Play red against the computer.</p></div>
+    <button id="invite" type="button">Invite a player</button>
+  </header>
+  <div class="invite" id="share" hidden>
+    <input id="link" aria-label="Room link" readonly><button type="button" id="copy">Copy link</button>
+  </div>
+  <div class="rink">
+    <div class="scoreboard" aria-label="Score">
+      <span class="red">Red <b id="red-score">0</b></span><span class="blue"><b id="blue-score">0</b> Blue</span>
+    </div>
+    <canvas id="ice" tabindex="0" width="900" height="480" aria-label="Hockey rink. Use the up and down arrows or drag to move your paddle."></canvas>
+  </div>
+  <div class="controls">
+    <p>Drag on the rink or use the arrow keys to guard your goal.</p>
+    <div class="keys"><button id="up" aria-label="Move up">↑</button><button id="down" aria-label="Move down">↓</button></div>
+  </div>
+</main>
+<script type="module">
+  const el = id => document.getElementById(id);
+  const canvas = el('ice');
+  const pen = canvas.getContext('2d');
+  const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
+  const state = {left: 160, right: 160, x: 300, y: 160, vx: 6.5, vy: 2.5, red: 0, blue: 0, serve: 30};
+  const keys = new Set();
+  let local = true, match = null, slot = 0, axis = 0, aim = null, held = 0, connected = false;
+  let elapsed = 0, lastFrame = 0, lastSent = null;
+
+  function showMatchStatus() {
+    const team = slot === 0 ? 'You are red. Guard the left goal.' : 'You are blue. Guard the right goal.';
+    const message = match.players === 1 ? team + ' Waiting for the other player.' : team;
+    if (el('status').textContent !== message) el('status').textContent = message;
+  }
+
+  function readInput() {
+    const keyboard = Number(keys.has('ArrowDown') || keys.has('s')) - Number(keys.has('ArrowUp') || keys.has('w'));
+    const delta = aim === null ? 0 : aim - (slot === 0 ? state.left : state.right);
+    axis = held || keyboard || (Math.abs(delta) > 4 ? Math.sign(delta) : 0);
+    if (connected && match && axis !== lastSent) {
+      match.input({move: axis});
+      lastSent = axis;
+    }
+  }
+
+  function soloTick() {
+    state.left = clamp(state.left + 7 * axis, 24, 296);
+    const target = state.vx > 0 ? state.y : 160;
+    state.right = clamp(state.right + clamp(target - state.right, -3.8, 3.8), 24, 296);
+    if (state.serve > 0) { state.serve--; return; }
+    state.x += state.vx; state.y += state.vy;
+    if (state.y < 9 || state.y > 311) { state.y = clamp(state.y, 9, 311); state.vy *= -1; }
+    const leftward = state.vx < 0;
+    const paddleY = leftward ? state.left : state.right;
+    if (Math.abs(state.x - (leftward ? 48 : 552)) <= 26 && Math.abs(state.y - paddleY) < 26) {
+      state.x = leftward ? 75 : 525;
+      state.vx = (leftward ? 1 : -1) * Math.min(10, Math.abs(state.vx) + .5);
+      state.vy = clamp((state.y - paddleY) / 3.5 + (leftward ? axis * 1.3 : 0), -6.5, 6.5);
+    }
+    if (state.x >= 9 && state.x <= 591) return;
+    if (state.y <= 98 || state.y >= 222) { state.x = clamp(state.x, 9, 591); state.vx *= -1; return; }
+    const redScores = state.x > 591;
+    state[redScores ? 'red' : 'blue']++;
+    Object.assign(state, {x: 300, y: 160, vx: redScores ? 6.5 : -6.5, vy: redScores ? 2.5 : -2.5, serve: 24});
+  }
+
+  function circle(x, y, r, fill, stroke) {
+    pen.beginPath(); pen.arc(x, y, r, 0, 2 * Math.PI);
+    if (fill) { pen.fillStyle = fill; pen.fill(); }
+    if (stroke) { pen.strokeStyle = stroke; pen.stroke(); }
+  }
+  function paddle(x, y, dark, color, light) {
+    circle(x, y + 3, 20, '#30504c33');
+    circle(x, y, 19, dark); circle(x, y - 2, 16, color); circle(x, y - 3, 10, dark); circle(x, y - 5, 9, light);
+  }
+  function draw() {
+    pen.setTransform(canvas.width / 600, 0, 0, canvas.height / 320, 0, 0);
+    const ice = pen.createLinearGradient(0, 0, 570, 320);
+    ice.addColorStop(0, '#f4f6df'); ice.addColorStop(.55, '#e1efea'); ice.addColorStop(1, '#cbdedb');
+    pen.fillStyle = ice; pen.fillRect(0, 0, 600, 320);
+    pen.fillStyle = '#48716e33';
+    for (let y = 8; y < 320; y += 12) for (let x = 6; x < 600; x += 12) pen.fillRect(x + (y % 24 ? 0 : 4), y, 1.1, 1.1);
+    pen.fillStyle = '#3a7d8f44'; pen.fillRect(163, 0, 3, 320); pen.fillRect(434, 0, 3, 320);
+    pen.fillStyle = '#ce695c88'; pen.fillRect(298.5, 0, 3, 320);
+    pen.lineWidth = 2; circle(300, 160, 39, null, '#537f8277'); circle(300, 160, 4, '#537f8277');
+    for (const x of [107, 493]) for (const y of [74, 246]) {
+      circle(x, y, 23, null, '#b85e533d'); circle(x, y, 3, '#b85e5388');
+    }
+    for (const [x, base, tint] of [[0, '#c44e3c', '#e89b7033'], [600, '#2b84a3', '#72c6d344']]) {
+      circle(x, 160, 62, tint, base);
+      pen.fillStyle = base; pen.fillRect(x === 0 ? 0 : 595, 98, 5, 124);
+    }
+    paddle(48, state.left, '#9a3b2e', '#e76b4f', '#fa9976');
+    paddle(552, state.right, '#21596b', '#419ab3', '#83ccdc');
+    circle(state.x + 1, state.y + 3, 9, '#1c383a35'); circle(state.x, state.y, 9, '#132d34');
+    circle(state.x, state.y - 2, 6, '#3d5156'); circle(state.x - 2, state.y - 4, 2, '#9aafac');
+    el('red-score').textContent = state.red; el('blue-score').textContent = state.blue;
+  }
+
+  function frame(now) {
+    elapsed += Math.min(now - (lastFrame || now), 100); lastFrame = now;
+    readInput();
+    while (elapsed >= 1000 / 30) { if (local) soloTick(); elapsed -= 1000 / 30; }
+    draw(); requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || !['ArrowUp', 'ArrowDown', 'w', 's'].includes(e.key)) return;
+    e.preventDefault(); keys.add(e.key); readInput();
+  });
+  addEventListener('keyup', e => { keys.delete(e.key); readInput(); });
+  function release() { aim = null; held = 0; keys.clear(); readInput(); }
+  addEventListener('blur', release);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+  function point(e) { const box = canvas.getBoundingClientRect(); aim = (e.clientY - box.top) * 320 / box.height; readInput(); }
+  canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); point(e); };
+  canvas.onpointermove = e => { if (canvas.hasPointerCapture(e.pointerId)) point(e); };
+  canvas.onlostpointercapture = release;
+  for (const [id, direction] of [['up', -1], ['down', 1]]) {
+    const button = el(id);
+    button.onpointerdown = e => { button.setPointerCapture(e.pointerId); held = direction; readInput(); };
+    button.onlostpointercapture = release;
+    button.onclick = e => {
+      if (e.detail === 0) { held = direction; readInput(); setTimeout(release, 120); }
+    };
+  }
+
+  async function join(id) {
+    el('invite').disabled = true;
+    local = false; el('status').textContent = 'Connecting to the match…';
+    try {
+      const {joinMatch} = await import('/_platform/sdk.js');
+      match = await joinMatch(id);
+      slot = match.slot;
+      const url = new URL(location.href); url.searchParams.set('room', id); url.hash = '';
+      history.replaceState(null, '', url); el('link').value = url.href; el('share').hidden = false;
+      el('invite').hidden = true;
+      match.onState(next => {
+        Object.assign(state, next); slot = match.slot;
+        if (connected) showMatchStatus();
+      });
+      match.onStatus(status => {
+        connected = status === 'connected'; lastSent = null;
+        if (connected) { showMatchStatus(); readInput(); }
+        else el('status').textContent = status === 'closed' ? 'The match ended. Open the room link to play again.' : 'Reconnecting to the match…';
+      });
+    } catch (error) {
+      el('status').textContent = 'Could not join the match. ' + error.message + ' You can still play solo.';
+      el('invite').disabled = false; local = true; slot = 0;
+    }
+  }
+  el('invite').onclick = () => join(new URLSearchParams(location.search).get('room') || crypto.randomUUID());
+  el('copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(el('link').value); el('copy').textContent = 'Copied';
+      setTimeout(() => { el('copy').textContent = 'Copy link'; }, 1500);
+    } catch { el('link').focus(); el('link').select(); }
+  };
+  const room = new URLSearchParams(location.search).get('room');
+  if (room) join(room);
+</script>
+</body>
+</html>

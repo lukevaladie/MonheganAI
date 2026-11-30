@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "players": 2,
+  "tickRate": 30,
+  "state": {
+    "left": 160, "right": 160, "move0": 0, "move1": 0,
+    "x": 300, "y": 160, "vx": 6.5, "vy": 2.5,
+    "red": 0, "blue": 0, "serve": 30
+  },
+  "inputs": {"move": [-1, 1]},
+  "onInput": [
+    {"if": ["==", "seat", 0],
+     "then": [{"set": "move0", "value": "input.move"}],
+     "else": [{"set": "move1", "value": "input.move"}]}
+  ],
+  "onTick": [
+    {"set": "left", "value": ["max", 24, ["min", 296, ["+", "state.left", ["*", "state.move0", 7]]]]},
+    {"set": "right", "value": ["max", 24, ["min", 296, ["+", "state.right", ["*", "state.move1", 7]]]]},
+    {"if": [">", "state.serve", 0], "then": [
+      {"set": "serve", "value": ["-", "state.serve", 1]}
+    ], "else": [
+      {"set": "x", "value": ["+", "state.x", "state.vx"]},
+      {"set": "y", "value": ["+", "state.y", "state.vy"]},
+      {"if": ["<", "state.y", 9], "then": [
+        {"set": "y", "value": 9}, {"set": "vy", "value": ["abs", "state.vy"]}
+      ]},
+      {"if": [">", "state.y", 311], "then": [
+        {"set": "y", "value": 311}, {"set": "vy", "value": ["-", 0, ["abs", "state.vy"]]}
+      ]},
+      {"if": ["and", ["<", "state.vx", 0], ["and", ["<=", ["abs", ["-", "state.x", 48]], 26], ["<", ["abs", ["-", "state.y", "state.left"]], 26]]], "then": [
+        {"set": "x", "value": 75},
+        {"set": "vx", "value": ["min", 10, ["+", ["abs", "state.vx"], 0.5]]},
+        {"set": "vy", "value": ["max", -6.5, ["min", 6.5, ["+", ["/", ["-", "state.y", "state.left"], 3.5], ["*", "state.move0", 1.3]]]]}
+      ]},
+      {"if": ["and", [">", "state.vx", 0], ["and", ["<=", ["abs", ["-", "state.x", 552]], 26], ["<", ["abs", ["-", "state.y", "state.right"]], 26]]], "then": [
+        {"set": "x", "value": 525},
+        {"set": "vx", "value": ["-", 0, ["min", 10, ["+", ["abs", "state.vx"], 0.5]]]},
+        {"set": "vy", "value": ["max", -6.5, ["min", 6.5, ["+", ["/", ["-", "state.y", "state.right"], 3.5], ["*", "state.move1", 1.3]]]]}
+      ]},
+      {"if": ["<", "state.x", 9], "then": [
+        {"if": ["and", [">", "state.y", 98], ["<", "state.y", 222]], "then": [
+          {"set": "blue", "value": ["+", "state.blue", 1]},
+          {"set": "x", "value": 300}, {"set": "y", "value": 160},
+          {"set": "vx", "value": -6.5}, {"set": "vy", "value": -2.5}, {"set": "serve", "value": 24}
+        ], "else": [
+          {"set": "x", "value": 9}, {"set": "vx", "value": ["abs", "state.vx"]}
+        ]}
+      ]},
+      {"if": [">", "state.x", 591], "then": [
+        {"if": ["and", [">", "state.y", 98], ["<", "state.y", 222]], "then": [
+          {"set": "red", "value": ["+", "state.red", 1]},
+          {"set": "x", "value": 300}, {"set": "y", "value": 160},
+          {"set": "vx", "value": 6.5}, {"set": "vy", "value": 2.5}, {"set": "serve", "value": 24}
+        ], "else": [
+          {"set": "x", "value": 591}, {"set": "vx", "value": ["-", 0, ["abs", "state.vx"]]}
+        ]}
+      ]}
+    ]}
+  ]
+}

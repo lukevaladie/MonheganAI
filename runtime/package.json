@@ -1,0 +1,14 @@
+{
+  "name": "monhegan-game-host",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.23.4" },
+  "scripts": { "start": "node runtime/standalone.mjs" },
+  "dependencies": {
+    "@colyseus/core": "0.18.30",
+    "@colyseus/sdk": "0.18.10",
+    "@colyseus/ws-transport": "0.18.5",
+    "ws": "8.23.1"
+  }
+}
