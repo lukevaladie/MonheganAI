@@ -208,7 +208,7 @@ async def journey(browser, directory, site):
     await expect(hero.get_by_role("link", name="Connect your agent")).to_have_attribute("href", "/connect")
     await info.get_by_role("navigation", name="Main").get_by_role("link", name="Getting started", exact=True).click()
     await expect(info.get_by_role("heading", name="Make your first browser game")).to_be_visible()
-    await expect(info.get_by_role("navigation", name="Guide sections").get_by_role("listitem")).to_have_count(4)
+    await expect(info.get_by_role("navigation", name="Guide sections").get_by_role("listitem")).to_have_count(8)
     await info.get_by_role("button", name="Play a round").click()
     await info.get_by_role("button", name="Pause", exact=True).click()
     await expect(info.get_by_role("button", name="Resume", exact=True)).to_be_visible()

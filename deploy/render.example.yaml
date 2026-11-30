@@ -58,6 +58,9 @@ projects:
       # The size of the database disk in bytes. Uploads and saves pause at 80% of it.
       - key: DATABASE_STORAGE_BYTES
         value: '1073741824'
+      # Render's edge sets this to the visitor's address. Rate limits count by it.
+      - key: CLIENT_ADDRESS_HEADER
+        value: cf-connecting-ip
       - key: R2_BUCKET
         sync: false
       - key: R2_ACCOUNT_ID
@@ -81,6 +84,11 @@ projects:
       buildCommand: pip install -r backend/requirements.txt && (test ! -f runtime/package-lock.json || npm --prefix runtime ci --ignore-scripts)
       startCommand: cd backend && daphne -b 0.0.0.0 -p "$PORT" config.asgi:application
       envVars:
+      - key: CLIENT_ADDRESS_HEADER
+        fromService:
+          type: web
+          name: workshop-platform
+          envVarKey: CLIENT_ADDRESS_HEADER
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings_games
       - key: NODE_VERSION

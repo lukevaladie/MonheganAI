@@ -45,7 +45,7 @@ Git objects and saves share one database. Set `DATABASE_STORAGE_BYTES` to the si
 
 Saves made through the SDK are limited to 1 MiB for each player in a game (`STORE_PLAYER_BYTES`), 8 MiB for a game’s shared values (`STORE_SHARED_BYTES`) and 64 MiB for a game in total (`STORE_GAME_BYTES`). A push may hold at most 20,000 objects and expand to 200 MiB.
 
-Sign-in, password, report, save and agent sign-in limits count requests by visitor address. Behind a proxy, confirm the workshop sees each visitor’s own address: sign in as staff and open `/api/me`, which shows `seen_address`. If it shows the proxy, set `CLIENT_ADDRESS_HEADER` to the header your host overwrites with the visitor’s address, or correct `NUM_PROXIES`. A wrong value makes every visitor share one allowance.
+Sign-in, password, report, save and agent sign-in limits count requests by visitor address. Behind a proxy, confirm the workshop sees each visitor’s own address: sign in as staff and open `/api/me`, which shows `seen_address`. If it shows the proxy, set `CLIENT_ADDRESS_HEADER` to the header your host overwrites with the visitor’s address, or correct `NUM_PROXIES`. A wrong value makes every visitor share one allowance, or gives every request a different address so no limit ever counts. On Render the header is `cf-connecting-ip`, and both Blueprints set it. To check without a staff account, post to `/admin/login/` twelve times in a minute with any username: the eleventh answer should be 429.
 
 Browsers treat every game on the games domain as one site, so one game can set cookies that reach the others. Request a listing for your games domain on the [Public Suffix List](https://publicsuffix.org/submit/) to separate them.
 
