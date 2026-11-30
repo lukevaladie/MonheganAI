@@ -1,6 +1,6 @@
 # Product direction and multiplayer roadmap
 
-Updated November 29, 2026. MonheganAI is the product in the VibeArcade repository. Agent publishing, HTML upload, embeds, playtest feedback and private inspection have shipped. Owners can also run authoritative matches, export a standalone game server and package a Windows app. The platform and SDK source release is still planned. [Current requirements](product-requirements.md) · [Scanner runbook](scanner-operations.md)
+Updated November 29, 2026. MonheganAI is the product in the VibeArcade repository. Agent publishing, HTML upload, embeds, playtest feedback and private inspection have shipped. Owners can also run authoritative matches, export a standalone game server and package a Windows app. The self-hostable workshop and SDK are packaged together in the private MonheganAI repository. Public access awaits the owner’s decision. [Current requirements](product-requirements.md) · [Scanner runbook](scanner-operations.md)
 
 ## What creators and players should be able to do
 
@@ -57,7 +57,7 @@ The platform serves the SDK and pinned match client from the game origin and ope
 
 #### Solo and multiplayer in the same game
 
-A single build can offer both modes today. Air hockey runs local practice until a player chooses **Invite a player** and starts a new online round. The game page still takes one Solo or Multiplayer label. Supporting both labels and separate entry buttons on that page is a planned improvement. [Current game settings](../frontend/src/pages/game/GameInfoEditor.tsx)
+A single build can offer both modes today. Air hockey runs local practice until a player chooses **Invite a player** and starts a new online round. Owners can label their release Solo or Multiplayer. Both open through the same **Play** action, and the game supplies its lobby or invitation controls. [Current game settings](../frontend/src/pages/game/GameInfoEditor.tsx)
 
 **Planned drop-in play.** A solo session could continue while an invitation is pending. Allocate the authoritative match once a second player accepts. The current example opens a room when the first player invites a friend and begins ticking with two connected seats.
 
@@ -86,11 +86,13 @@ The managed and standalone hosts use the same validated rules. A configured seat
 
 The platform's license and each game's license are separate decisions. Public play delivers HTML, scripts, WebAssembly and assets to a player's browser. A private Git project still protects access to history and authoring materials kept out of the playable build. Invite-only play controls who can receive the build. Remix permission and asset licenses govern what others may reuse. Make those distinctions legible in the product.
 
-Today a Git clone includes the files sent to the platform. For a compiled game the original editable project may exist only in the creator's local checkout. Uploaded assets live outside Git. The SDK can read the current player's and game's JSON values, which a game can use to implement save export. The service does not yet offer a general migration of every player's data. [Creator requirements](product-requirements.md) · [SDK](../sdk/README.md)
+Choose **History → Download private project handoff** for the workshop’s committed Git history, the selected checkpoint’s playable ZIP and its inspected assets. For a compiled game, the editable source can live in a separate repository. The handoff records its URL, commit and rebuild instructions when the creator has supplied them. Back up that repository separately. [Restore a project handoff](portable-games.md#take-your-project-history-and-editable-source)
+
+The SDK can read the current player's and game's JSON values, which a game can use to implement save export. The service does not yet offer a general migration of every player's data. [Creator requirements](product-requirements.md) · [SDK](../sdk/README.md)
 
 The current **Export game** ZIP contains the playable build, inspected assets, SDK and standalone host. A multiplayer export carries the game's rules and compatible runtime. The new host starts with fresh player identities and saves. Existing player profiles and progress stay on the original host. A player-initiated transfer could be considered later and is outside the current release scope. A self-contained solo build should also be easy to upload to a static host or itch.io. Owners can attach the original repository, full source commit and build instructions to each checkpoint. Collaborators need access to both the game source and the external repository. [Export contents and hosting instructions](portable-games.md#download-and-run-a-checkpoint) · [itch.io HTML upload format](https://itch.io/docs/creators/html5)
 
-The private release uses AGPL-3.0-only for the platform and MIT for the original portable components. The repository includes local setup, contribution and security reporting instructions. Publisher terms and privacy information are accessible on the site. Before opening the portable repository, the rights holder should confirm the grants and third-party artwork rights. Public support commitments remain open. [License notices](../NOTICE.md) · [Release operations](release-operations.md)
+The private release uses AGPL-3.0-only for the platform and MIT for the original portable components. The repository includes local setup, contribution and security reporting instructions. Publisher terms and privacy information are accessible on the site. Before making the workshop source repository public, the rights holder should confirm the grants and third-party artwork rights. Public support commitments remain open. [License notices](../NOTICE.md) · [Release operations](release-operations.md)
 
 ### Export for desktop
 

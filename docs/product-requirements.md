@@ -12,7 +12,7 @@ MCP is the creator's interface to Git. The MCP server identifies or creates the 
 
 The agent sends the browser build and `server/rules.json` in one Git checkpoint. MonheganAI validates the rules and runs them on Colyseus. Players send inputs through `joinMatch()` and receive the same server-computed state. For games that simulate in the browser, `joinRoom()` exchanges messages between participants. Owners can export either kind with its working server. [Write and host a match](portable-games.md)
 
-One release can offer both local practice and online play. The air-hockey example starts a fresh online match when the player chooses multiplayer. Continuing an existing solo round from a validated snapshot and displaying both modes separately on the game page are future work. [Solo and multiplayer plans](roadmap.md#solo-and-multiplayer-in-the-same-game)
+One release can offer both local practice and online play. The air-hockey example starts a fresh online match when the player chooses multiplayer. The public game page has one **Play** action. The game chooses how players switch modes or invite a friend. Continuing an existing solo round from a validated snapshot is future work. [Solo and multiplayer plans](roadmap.md#solo-and-multiplayer-in-the-same-game)
 
 ## Share a build
 

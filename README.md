@@ -20,7 +20,7 @@ To package a game without a workshop account, install the runtime dependencies a
 
 The ZIP already contains your playable files, inspected assets, game rules, matching SDK, bundled browser client, standalone server, dependency lockfile, version manifest and license notices. It can run independently of a clone of this repository. Installation needs the npm registry or a populated local cache. Games that call external services still need those services.
 
-To keep Git history as well, choose **Download private project handoff** in History. Keep its owner-only history bundle and rebuild instructions separate from the nested game ZIP you share with players. Keep your editable project, original art, build scripts and dependency locks in your own Git repository. For a compiled game, attach the repository URL, source commit and build instructions to the checkpoint under **History → What changed → Editable source**. The export contains the files you sent for play. A new host creates its own player identities and saves. Hosted account records, invitations and existing player progress stay on the original service.
+To keep Git history as well, choose **Download private project handoff** in History. Keep its owner-only history bundle and rebuild instructions separate from the nested game ZIP you share with players. Keep your editable project, original art, build scripts and dependency locks in your own Git repository. For a compiled game, attach the repository URL, source commit and build instructions to the checkpoint under **History → What changed → Editable source**. The export contains the files you sent for play. A new host creates its own player identities and saves. Hosted account records, invitations and existing player progress stay on the original service. [Restore the history and editable source](docs/portable-games.md#take-your-project-history-and-editable-source)
 
 ## Try multiplayer from this checkout
 
@@ -39,6 +39,8 @@ Open `http://127.0.0.1:8080/?room=practice` in two browser profiles. The room li
 
 | Source | What it does |
 | --- | --- |
+| [Workshop and arcade](docs/self-hosting.md) | Run the platform and games services, connect coding agents and publish a version reviewed through Git. |
+| [Scanner](docs/scanner-operations.md) and [release operations](docs/release-operations.md) | Inspect submitted builds, investigate reports, recall an unsafe revision and recover hosted data. |
 | [Browser SDK](sdk/README.md) | Player identity, private and shared saves, relay rooms and server-authoritative matches. |
 | [Standalone server](runtime/standalone.mjs) | Serves game files, handles guest access, persists saves in SQLite and connects players over WebSockets. |
 | [Match engine](runtime/matches.mjs) and [rules](runtime/rules.mjs) | Run the same v1 rules used by hosted matches. The example includes working browser code and server rules. |
