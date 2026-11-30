@@ -73,6 +73,10 @@ def checked(view, request, target, project, args, kwargs):
             return restricted(HttpResponse("The release changed. Reopen the game info page to play the current revision.",
                                           status=409, content_type="text/plain"), project, target)
         response = view(request, *args, **kwargs)
+        if request.method != "HEAD" and 200 <= response.status_code < 300:
+            from projects.traffic import record_bytes
+            size = int(response.get("Content-Length", 0)) if response.streaming else len(response.content)
+            record_bytes(project.created_by_id, size)
         if not draft:
             report = f"{settings.PLATFORM_ORIGIN}/arcade/{project.slug}?revision={revision}#report"
             response["Link"] = f'<{report}>; rel="help"; title="Report a game"'

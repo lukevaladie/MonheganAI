@@ -194,13 +194,16 @@ SCAN_MODE = os.environ.get("SCAN_MODE", "inline" if DEBUG else "workflow")
 SCAN_MONTHLY_SECONDS = int(os.environ.get("SCAN_MONTHLY_SECONDS", "45000"))
 
 VERIFY_PUBLISHERS = os.environ.get("VERIFY_PUBLISHERS", "0" if DEBUG else "1") == "1"
-PUBLISHER_STORAGE_BYTES = int(os.environ.get("PUBLISHER_STORAGE_BYTES", 256 * 1024 * 1024))
-PUBLISHER_DAILY_UPLOADS = int(os.environ.get("PUBLISHER_DAILY_UPLOADS", 250))
-PUBLISHER_DAILY_SCANS = int(os.environ.get("PUBLISHER_DAILY_SCANS", 100))
-PUBLISHER_ROOMS = int(os.environ.get("PUBLISHER_ROOMS", 12))
+PUBLISHER_GAMES = int(os.environ.get("PUBLISHER_GAMES", 5))
+PROJECT_COLLABORATORS = int(os.environ.get("PROJECT_COLLABORATORS", 2))
+PUBLISHER_STORAGE_BYTES = int(os.environ.get("PUBLISHER_STORAGE_BYTES", 100 * 1024 * 1024))
+PUBLISHER_DAILY_UPLOADS = int(os.environ.get("PUBLISHER_DAILY_UPLOADS", 50))
+PUBLISHER_DAILY_SCANS = int(os.environ.get("PUBLISHER_DAILY_SCANS", 10))
+PUBLISHER_ROOMS = int(os.environ.get("PUBLISHER_ROOMS", 2))
+PUBLISHER_TRAFFIC_ALERT_BYTES = int(os.environ.get("PUBLISHER_TRAFFIC_ALERT_BYTES", 1024**3))
 # The most new inspections one publisher may start in a calendar month, so a single
 # account cannot spend the whole installation's inspection budget.
-PUBLISHER_MONTHLY_SCANS = int(os.environ.get("PUBLISHER_MONTHLY_SCANS", 600))
+PUBLISHER_MONTHLY_SCANS = int(os.environ.get("PUBLISHER_MONTHLY_SCANS", 40))
 # The size of the database's disk in bytes. When set, uploads pause at 80% of it. 0 turns the guard off.
 DATABASE_STORAGE_BYTES = int(os.environ.get("DATABASE_STORAGE_BYTES", 0))
 # What games may save through the SDK. Guests need no account, so every level is bounded.

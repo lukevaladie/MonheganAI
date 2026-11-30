@@ -81,6 +81,7 @@ api = [
     path("password/reset/confirm", accounts_api.confirm_reset),
     path("password", accounts_api.change_password),
     path("account/email", accounts_api.change_email),
+    path("account/limits", projects_api.creator_limits),
     path("account/close", accounts_api.close_account),
     path("agents", accounts_api.agents),
     path("agents/<int:grant_id>", accounts_api.agent),

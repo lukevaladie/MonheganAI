@@ -3,7 +3,7 @@ from urllib.parse import quote
 from django.conf import settings
 
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q, Sum
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.utils import timezone
@@ -16,6 +16,38 @@ from workspace import service
 from workspace.service import WorkspaceError
 
 from .models import Invite, Membership, Project, Role
+
+
+@api_view(["GET"])
+def creator_limits(request):
+    from .models import PublisherUsage
+    from .publishing import storage_bytes
+    today = timezone.localdate()
+    monthly = PublisherUsage.objects.filter(owner=request.user, day__range=(today.replace(day=1), today))
+    usage = monthly.aggregate(monthly_scans=Sum("scans"), traffic=Sum("traffic_bytes"),
+                              daily_scans=Sum("scans", filter=Q(day=today)),
+                              uploads=Sum("uploads", filter=Q(day=today)))
+    games = Project.objects.filter(created_by=request.user)
+    visible = list(games.filter(memberships__user=request.user, memberships__role__in=[Role.CONTRIBUTOR, Role.EDITOR, Role.OWNER])
+                   .order_by("name", "pk").values("pk", "name", "slug"))
+    ids = [game["pk"] for game in visible]
+    # Aggregate separately so a game's players and invitations cannot multiply each other's rows.
+    joined = dict(Membership.objects.filter(project_id__in=ids).exclude(role=Role.PLAYER).exclude(user=request.user)
+                  .values("project_id").annotate(n=Count("pk")).values_list("project_id", "n"))
+    reserved = dict(Invite.objects.filter(project_id__in=ids, used_at__isnull=True).exclude(role=Role.PLAYER)
+                    .values("project_id").annotate(n=Count("pk")).values_list("project_id", "n"))
+    return Response({
+        "games": {"used": games.count(), "limit": settings.PUBLISHER_GAMES},
+        "storage": {"used": storage_bytes(request.user.pk), "limit": settings.PUBLISHER_STORAGE_BYTES},
+        "uploads": {"used": usage["uploads"] or 0, "limit": settings.PUBLISHER_DAILY_UPLOADS},
+        "daily_scans": {"used": usage["daily_scans"] or 0, "limit": settings.PUBLISHER_DAILY_SCANS},
+        "monthly_scans": {"used": usage["monthly_scans"] or 0, "limit": settings.PUBLISHER_MONTHLY_SCANS},
+        "collaborator_limit": settings.PROJECT_COLLABORATORS,
+        "projects": [{"name": game["name"], "slug": game["slug"], "collaborators": joined.get(game["pk"], 0),
+                      "reserved": reserved.get(game["pk"], 0)} for game in visible],
+        "rooms_per_engine": settings.PUBLISHER_ROOMS,
+        "monthly_traffic_bytes": usage["traffic"] or 0,
+    })
 
 
 @api_view(["GET", "POST"])
@@ -192,6 +224,9 @@ def member(request, slug, user_id):
             raise WorkspaceError("That is not a role.")
         if target.role == Role.OWNER and role != Role.OWNER and not other_owners:
             raise WorkspaceError("A game needs at least one owner.")
+        if target.role == Role.PLAYER and role != Role.PLAYER and target.user_id != found.created_by_id:
+            from .publishing import check_collaborator_space
+            check_collaborator_space(found)
         if target.role != role:
             target.can_accept_proposals = False
         target.role = role

@@ -119,7 +119,7 @@ def reserve(request, player):
     seat.pop("publicAddress", None)
     ticket = signing.dumps({
         "label": label, "review": review.pk, "project": project.pk, "grant": getattr(request, "play_grant_id", None),
-        "runtime": review.runtime_version,
+        "runtime": review.runtime_version, "owner": project.created_by_id,
         "process": seat["processId"], "room": seat["roomId"], "session": seat["sessionId"],
     }, salt=SALT, compress=True)
     return JsonResponse({"seat": seat, "endpoint": _origin(label) + "_platform/match/" + ticket},
@@ -172,6 +172,10 @@ async def match_socket(scope, receive, send):
         await send({"type": "websocket.close", "code": 4403})
         return
     query = urlencode({"sessionId": session[0]})
+    from projects.traffic import SocketTraffic
+    from projects.models import Project
+    owner = ticket.get("owner") or await Project.objects.filter(pk=ticket["project"]).values_list("created_by_id", flat=True).afirst()
+    traffic = SocketTraffic(owner)
     uri = f"ws://127.0.0.1:{host[1]['transport']}/{path[2]}/{path[3]}?{query}"
     try:
         async with connect(uri, proxy=None, open_timeout=4, max_size=65536, compression=None) as upstream:
@@ -188,6 +192,7 @@ async def match_socket(scope, receive, send):
             async def from_match():
                 async for frame in upstream:
                     await send({"type": "websocket.send", "bytes": frame})
+                    await traffic.sent(len(frame))
 
             async def recheck():
                 while True:
@@ -204,4 +209,6 @@ async def match_socket(scope, receive, send):
                 await asyncio.gather(*tasks, return_exceptions=True)
     except (OSError, WebSocketException, TimeoutError):
         pass
+    finally:
+        await traffic.flush()
     await send({"type": "websocket.close", "code": 1001})

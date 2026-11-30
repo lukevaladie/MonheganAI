@@ -77,6 +77,8 @@ class PublisherUsage(models.Model):
     day = models.DateField()
     uploads = models.PositiveIntegerField(default=0)
     scans = models.PositiveIntegerField(default=0)
+    traffic_bytes = models.PositiveBigIntegerField(default=0, db_default=0)
+    traffic_alerted = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["owner", "day"], name="publisher_daily_usage")]

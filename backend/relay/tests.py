@@ -130,6 +130,7 @@ class RelayTests(TransactionTestCase):
         await second.disconnect()
         await third.disconnect()
 
+    @override_settings(PUBLISHER_ROOMS=3)
     async def test_rooms_and_versions_are_separate(self):
         ada, _ = await self.join(Someone("ada1", "Ada"), room="one")
         ben, _ = await self.join(Someone("ben1", "Ben"), room="two")

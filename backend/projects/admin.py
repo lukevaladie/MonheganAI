@@ -1,4 +1,5 @@
 from django import forms
+from django.conf import settings
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.forms.models import BaseInlineFormSet
@@ -14,6 +15,14 @@ class MembersFormSet(BaseInlineFormSet):
                      if hasattr(form, "cleaned_data") and not form.cleaned_data.get("DELETE")]
         if not any(row.get("role") == Role.OWNER for row in remaining):
             raise ValidationError("Keep at least one owner on this game.")
+        if self.instance.pk:
+            project = Project.objects.select_for_update(no_key=True).get(pk=self.instance.pk)
+            existing = project.memberships.exclude(user_id=project.created_by_id).exclude(role=Role.PLAYER).count()
+            editing = sum(1 for row in remaining if row.get("user") and row["user"].pk != project.created_by_id
+                          and row.get("role") and row["role"] != Role.PLAYER)
+            reservations = project.invites.filter(used_at__isnull=True).exclude(role=Role.PLAYER).count()
+            if editing > existing and editing + reservations > settings.PROJECT_COLLABORATORS:
+                raise ValidationError("This game has no collaborator places available. Withdraw an unused editing invite or remove a collaborator.")
 
 
 class MemberInline(admin.TabularInline):

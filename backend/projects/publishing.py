@@ -55,17 +55,32 @@ def database_has_room():
     return used < limit * 0.8
 
 
-def check_storage(owner_id, additional=0):
+def storage_bytes(owner_id):
     from gitstore.models import GitObject
     from .models import Asset
     from serving.models import SealedAsset
-    from workspace.service import WorkspaceError
-    if not database_has_room():
-        raise WorkspaceError("The workshop's shared storage is nearly full. New uploads are paused until the operator adds room.")
-    lock_owner(owner_id)
     assets = Asset.objects.filter(project__created_by_id=owner_id).aggregate(size=Sum("size"))["size"] or 0
     objects = GitObject.objects.filter(project__created_by_id=owner_id).aggregate(
         size=Sum(Length("data"), output_field=IntegerField()))["size"] or 0
     sealed = SealedAsset.objects.filter(asset__project__created_by_id=owner_id).aggregate(size=Sum("asset__size"))["size"] or 0
-    if assets + sealed + objects + additional > settings.PUBLISHER_STORAGE_BYTES:
+    return assets + sealed + objects
+
+
+def check_storage(owner_id, additional=0):
+    from workspace.service import WorkspaceError
+    if not database_has_room():
+        raise WorkspaceError("The workshop's shared storage is nearly full. New uploads are paused until the operator adds room.")
+    lock_owner(owner_id)
+    if storage_bytes(owner_id) + additional > settings.PUBLISHER_STORAGE_BYTES:
         raise WorkspaceError("Publisher storage is full. Remove unused projects or contact the operator.")
+
+
+def check_collaborator_space(project):
+    """Called with the project locked. Each outstanding editing invitation reserves a place."""
+    from projects.models import Role
+    from workspace.service import WorkspaceError
+    members = project.memberships.exclude(role=Role.PLAYER).exclude(user_id=project.created_by_id).count()
+    invites = project.invites.filter(used_at__isnull=True).exclude(role=Role.PLAYER).count()
+    if members + invites >= settings.PROJECT_COLLABORATORS:
+        raise WorkspaceError(f"This game has reached its limit of {settings.PROJECT_COLLABORATORS} collaborators. "
+                             "Remove a collaborator or withdraw an unused editing invite in People.")

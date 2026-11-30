@@ -1253,6 +1253,9 @@ def create_project_invite(user, slug, role):
     require(membership, "can_manage", "invite people")
     if role not in Role.values:
         raise WorkspaceError("Choose a role for the invite.")
+    if role != Role.PLAYER:
+        from projects.publishing import check_collaborator_space
+        check_collaborator_space(project)
     invite = Invite.objects.create(project=project, role=role, created_by=user)
     return {"role": role, "url": f"{settings.PLATFORM_ORIGIN}/invite/{invite.code}"}
 
@@ -1263,6 +1266,10 @@ def create_project(user, name, slug=None, description="", private=False):
     from projects.publishing import require_publisher, consume
     require_publisher(user)
     consume(user.pk, "uploads", settings.PUBLISHER_DAILY_UPLOADS)
+    # consume holds the creator row lock until this transaction commits.
+    if Project.objects.filter(created_by=user).count() >= settings.PUBLISHER_GAMES:
+        raise WorkspaceError(f"Your hosted game limit is {settings.PUBLISHER_GAMES}. "
+                             "Remove a game before creating or remixing another.")
     name = str(name or "").strip()[:80]
     if not name:
         raise WorkspaceError("Give the game a name.")

@@ -28,6 +28,7 @@ from django.utils import timezone
 
 from gamedata.tokens import read_room_ticket
 from projects.models import Project, PlaySession
+from projects.traffic import SocketTraffic
 from serving.addresses import parse_host
 
 MAX_MESSAGE_BYTES = 16 * 1024
@@ -62,7 +63,10 @@ class RoomConsumer(AsyncWebsocketConsumer):
         return bool(target and target.label == label)
 
     async def _say(self, **message):
-        await self.send(text_data=json.dumps(message))
+        data = json.dumps(message)
+        await self.send(text_data=data)
+        if self.group:
+            await self.traffic.sent(len(data))  # json.dumps emits ASCII by default.
 
     async def permitted(self, ticket):
         project_id = ticket["project"]
@@ -105,7 +109,8 @@ class RoomConsumer(AsyncWebsocketConsumer):
             await self.close(code=FULL)
             return
 
-        self.publisher = ticket.get("owner") or project_id
+        self.publisher = ticket.get("owner") or await Project.objects.filter(pk=project_id).values_list("created_by_id", flat=True).afirst()
+        self.traffic = SocketTraffic(self.publisher)
         if not _room_sizes[group]:
             if _publisher_rooms[self.publisher] >= settings.PUBLISHER_ROOMS:
                 await self.close(code=FULL)
@@ -139,6 +144,7 @@ class RoomConsumer(AsyncWebsocketConsumer):
                     del _publisher_rooms[self.publisher]
             await self.channel_layer.group_discard(self.group, self.channel_name)
             await self._tell_room("room.leave")
+            await self.traffic.flush()
 
     async def _tell_room(self, kind, **extra):
         event = {"type": kind, "player": self.me, "channel": self.channel_name, **extra}

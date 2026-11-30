@@ -78,6 +78,16 @@ class ServingTests(TestCase):
     def test_nothing_at_the_stable_address_until_published(self):
         self.assertEqual(self.get("racer.games.test").status_code, 404)
 
+    def test_traffic_counts_sent_files_but_skips_cached_and_head_responses(self):
+        from projects.models import PublisherUsage
+        service.publish_version(self.owner, "racer")
+        host = "racer.games.test"
+        response = self.get(host, "/js/game.js")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.get(host, "/js/game.js", **{"If-None-Match": response["ETag"]}).status_code, 304)
+        self.assertEqual(self.client.head("/js/game.js", headers={"host": host}).status_code, 200)
+        self.assertEqual(PublisherUsage.objects.get(owner=self.owner).traffic_bytes, len(response.content))
+
     def test_published_version_stays_put_while_the_draft_moves(self):
         service.publish_version(self.owner, "racer")
         service.write_file(self.owner, "racer", "index.html", "<body><h1>two</h1></body>")

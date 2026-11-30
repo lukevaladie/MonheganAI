@@ -3,14 +3,40 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
-from django.db.models import F, Q
+from django.db.models import F, Max, Q, Sum
 from django.utils import timezone
 
 from accounts.mail import send_message
+from projects.models import PublisherUsage
 from serving.checks import ScanIssue
 from serving.jobs import dispatch
 from serving.moderation import notify_report
 from serving.models import BuildReview, PlayerNote
+
+
+def notify_hosted_traffic(today):
+    threshold = settings.PUBLISHER_TRAFFIC_ALERT_BYTES
+    if threshold <= 0:
+        return True
+    # Include yesterday's month on the first day so its final hour is checked.
+    months = {today.replace(day=1), (today - timedelta(days=1)).replace(day=1)}
+    delivered = True
+    for month in sorted(months):
+        end = (month + timedelta(days=32)).replace(day=1)
+        period = PublisherUsage.objects.filter(day__gte=month, day__lt=end)
+        heavy = period.values("owner_id").annotate(total=Sum("traffic_bytes"), last=Max("pk")).filter(total__gte=threshold)
+        alerted = period.filter(traffic_alerted=True).values("owner_id")
+        for row in heavy.exclude(owner_id__in=alerted):
+            owner = row["owner_id"]
+            sent = send_message(settings.MODERATION_EMAIL, "High hosted game traffic",
+                f"Creator account {owner} reached the hosted traffic alert threshold for {month:%Y-%m}. "
+                f"Review this account at {settings.PLATFORM_ORIGIN}/admin/accounts/user/{owner}/change/.",
+                idempotency_key=f"hosted-traffic-{month}-{owner}")
+            if sent:
+                period.filter(pk=row["last"]).update(traffic_alerted=True)
+            else:
+                delivered = False
+    return delivered
 
 
 class Command(BaseCommand):
@@ -31,6 +57,8 @@ class Command(BaseCommand):
         if not settings.MODERATION_EMAIL:
             errors.append("Set MODERATION_EMAIL to a monitored operator mailbox.")
         else:
+            if not notify_hosted_traffic(now.date()):
+                errors.append("Hosted traffic alert delivery failed.")
             reports = PlayerNote.objects.filter(kind="report", notified_at__isnull=True).order_by("pk")
             for pk in reports.values_list("pk", flat=True)[:100]:
                 if not notify_report(pk):

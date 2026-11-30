@@ -4,6 +4,7 @@ import { api } from '../lib/api.ts'
 import { useSession } from '../lib/session.tsx'
 import { useAction } from '../lib/useAction.ts'
 import { useTitle } from '../lib/useTitle.ts'
+import { CreatorLimits } from './CreatorLimits.tsx'
 
 export function Account() {
   const session = useSession()
@@ -74,6 +75,8 @@ export function Account() {
           {session.user?.username}{session.user?.email && <> · {session.user.email}</>}
         </p>
       </header>
+
+      <CreatorLimits />
 
       <section className="section"><h2>Publishing</h2>
         {session.user?.pending_email && <p>Verify {session.user.pending_email} to finish changing your email. Your current address still handles password resets.</p>}
